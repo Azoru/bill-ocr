@@ -1,0 +1,83 @@
+name: CI and deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: "0.12.23"
+      - name: Install locked dependencies
+        run: uv sync --locked --python 3.12.14
+      - name: Test and lint
+        run: |
+          uv run --locked pytest -q
+          uv run --locked ruff check .
+      - name: Build and smoke test Linux image
+        run: |
+          docker build --platform linux/amd64 -t ocr-ci:${GITHUB_SHA} .
+          docker run -d --name ocr-smoke -p 127.0.0.1:18501:8501 ocr-ci:${GITHUB_SHA}
+          trap 'docker rm -f ocr-smoke >/dev/null' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18501/_stcore/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs ocr-smoke
+          exit 1
+      - name: Save tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker image inspect ocr-ci:${GITHUB_SHA} --format '{{.Id}}' > image-id.txt
+          docker save ocr-ci:${GITHUB_SHA} -o image.tar
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: tested-image
+          path: |
+            image.tar
+            image-id.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: ci
+    runs-on: [self-hosted, linux, x64, ocr-deploy]
+    timeout-minutes: 30
+    concurrency:
+      group: ocr-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tested-image
+          path: image-artifact
+      - name: Verify main and deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+        run: |
+          set -eu
+          test -n "$DEPLOY_DIR"
+          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          test "$main_sha" = "$GITHUB_SHA" || { printf 'Stale run; skipping deployment.\n'; exit 0; }
+          docker load -i image-artifact/image.tar
+          test "$(docker image inspect "ocr-ci:${GITHUB_SHA}" --format '{{.Id}}')" = "$(<image-artifact/image-id.txt)"
+          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          test "$main_sha" = "$GITHUB_SHA" || { printf 'Stale run; skipping deployment.\n'; exit 0; }
+          python3 tools/deploy.py --deploy-dir "$DEPLOY_DIR" --release-dir "$GITHUB_WORKSPACE" --image "ocr-ci:${GITHUB_SHA}" --sha "$GITHUB_SHA"
