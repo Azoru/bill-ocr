@@ -77,7 +77,7 @@ def read_image(data: bytes) -> Image.Image:
                 raise InvalidImageError("Ảnh quá lớn (tối đa 40 triệu điểm ảnh).")
             image.load()
             result = ImageOps.exif_transpose(image).convert("RGB")
-            result.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+            # result.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
             return result
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise InvalidImageError("Không thể đọc ảnh. Hãy chọn ảnh PNG, JPEG hoặc WebP hợp lệ.") from exc

@@ -32,14 +32,13 @@ def test_read_image_supported_formats(image_format):
 
 
 @pytest.mark.parametrize(
-    "size, expected",
-    [((2048, 1024), (1024, 512)), ((1024, 2048), (512, 1024)),
-     ((2048, 2048), (1024, 1024)), ((1024, 700), (1024, 700)), ((400, 200), (400, 200))],
+    "size",
+    [(2048, 1024), (1024, 2048), (2048, 2048), (1024, 700), (400, 200)],
 )
-def test_read_image_resizes_without_upscaling(size, expected):
+def test_read_image_preserves_dimensions(size):
     buffer = BytesIO()
     Image.new("RGB", size).save(buffer, format="PNG")
-    assert read_image(buffer.getvalue()).size == expected
+    assert read_image(buffer.getvalue()).size == size
 
 
 def test_read_image_converts_grayscale():
