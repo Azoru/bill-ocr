@@ -31,25 +31,24 @@ Mục **Xuất Excel** gộp các bảng Markdown hiện tại của tất cả 
 
 ## Chạy bằng Docker Compose
 
-Cần Docker, Docker Compose, OpenSSL và Tailscale. Sao chép `.env.example` thành `.env`, điền cấu hình API và đặt `TAILSCALE_IP` bằng địa chỉ IPv4 của máy chủ (xem bằng `tailscale ip -4`). Docker phải hỗ trợ bind trực tiếp IP Tailscale của máy chủ.
+Cần Docker, Docker Compose và Tailscale. Bật MagicDNS và HTTPS Certificates trong trang quản trị Tailscale theo [hướng dẫn Tailscale](https://tailscale.com/docs/how-to/set-up-https-certificates); việc cấp chứng chỉ đưa tên máy và tailnet vào Certificate Transparency log công khai. Sao chép `.env.example` thành `.env`, điền cấu hình API, `TAILSCALE_IP` là IPv4 máy chủ (xem `tailscale ip -4`) và `TAILSCALE_HOSTNAME` là tên DNS đầy đủ của máy, ví dụ `abc.example.ts.net`. Docker phải hỗ trợ bind trực tiếp IP Tailscale.
 
-Trên máy chủ, tạo chứng chỉ tự ký có SAN đúng với IP đó. Các lệnh sau không ghi đè tệp hiện có:
+Trên máy chủ, trong thư mục chứa Compose, cấp chứng chỉ vào thư mục mới (có thể cần `sudo` tùy quyền Tailscale), sau đó đặt chứng chỉ và khóa tại `certs/server.crt` và `certs/server.key`. Các lệnh sau từ chối ghi đè file hiện có:
 
 ```bash
 mkdir -p certs
-# Thay địa chỉ ví dụ bằng IP Tailscale thực tế trước khi chạy.
-TS_IP=100.100.100.100
-if [ ! -e certs/server.key ] && [ ! -e certs/server.crt ]; then
-  (umask 077; openssl req -x509 -newkey rsa:3072 -sha256 -nodes \
-    -keyout certs/server.key -out certs/server.crt -days 365 \
-    -subj "/CN=$TS_IP" -addext "subjectAltName=IP:$TS_IP")
+TS_HOST=abc.example.ts.net  # thay bằng tên DNS thực tế
+if [ ! -e certs/server.crt ] && [ ! -e certs/server.key ]; then
+  (umask 077; tailscale cert --cert-file certs/server.crt --key-file certs/server.key "$TS_HOST")
 else
   printf 'Chứng chỉ hoặc private key đã tồn tại; không ghi đè.\n' >&2
 fi
-docker compose up --build
+docker compose up --build -d
 ```
 
-Truy cập `https://<TAILSCALE_IP>/ocr/`. Trình duyệt cảnh báo chứng chỉ tự ký cho đến khi chứng chỉ được tin cậy trên thiết bị truy cập. Nginx chỉ công bố cổng 443 trên IP Tailscale; Streamlit chỉ nằm trong mạng Compose. Tailscale ACL và firewall vẫn phải cho phép truy cập. Trên Docker Desktop hoặc OrbStack, việc bind địa chỉ Tailscale phụ thuộc cơ chế mạng; nếu bind thất bại, kiểm tra hỗ trợ của môi trường trước khi triển khai.
+Truy cập `https://<TAILSCALE_HOSTNAME>/ocr/`, không dùng IP cho HTTPS vì chứng chỉ được cấp cho tên DNS. Nginx chỉ công bố cổng 443 trên IP Tailscale; Streamlit chỉ nằm trong mạng Compose. MagicDNS, chính sách Tailscale và firewall phải cho phép truy cập, bao gồm phân giải DNS từ chính máy chủ để health check hoạt động.
+
+Chứng chỉ Let's Encrypt có hạn; `tailscale cert` không tự gia hạn các file đã xuất. Thiết lập gia hạn trước ngày hết hạn, cấp vào file tạm được bảo vệ, kiểm tra chứng chỉ và khóa rồi thay thế cặp file hiện tại. Sau khi thay, phải tạo lại container Nginx để mount lại file và sử dụng chứng chỉ mới: với Compose chạy trực tiếp, dùng `docker compose up -d --no-deps --force-recreate nginx`. Với CI/CD, thực hiện tương tự bằng đúng các file Compose snapshot của bản hiện tại, project name và biến môi trường triển khai; không chạy `docker compose up` tùy ý từ checkout khác. Kiểm tra HTTPS sau khi tạo lại. Không có tác vụ gia hạn tự động được cài bởi dự án này.
 
 `.env` và `certs/` không được đưa vào image; Nginx mount cert và private key chỉ đọc. Bảo vệ private key và không chia sẻ nó. Để cấu hình rate limiter khi dùng Compose, thêm `command: ["--", "--concurrency", "3", "--max-rpm", "60", "--ratio", "0.8"]` vào service `app` trong một Compose override. Mỗi container có rate limiter riêng.
 
@@ -59,9 +58,9 @@ Workflow `.github/workflows/ci-deploy.yml` kiểm thử pull request và push l�
 
 Thiết lập repository private và bảo vệ `main` bằng review và CI; chỉ cho người tin cậy sửa workflow, mã và cấu hình triển khai. Trên máy Linux x86-64 đích, cài Docker Engine, Docker Compose plugin từ **2.24.4** trở lên, Python 3, `gh`, Tailscale và GitHub Actions self-hosted runner chuyên dụng gắn nhãn `ocr-deploy` (ngoài các nhãn mặc định `self-hosted`, `linux`, `x64`). Tài khoản runner cần quyền dùng Docker và ghi vào thư mục triển khai. Quyền Docker tương đương quyền quản trị máy: không dùng runner này cho mã pull request không tin cậy, và bảo vệ máy, workspace, log cùng quyền đăng ký runner.
 
-Tạo repository variable `DEPLOY_DIR` là đường dẫn tuyệt đối tới thư mục đã tồn tại trên máy đích. Trong thư mục này chuẩn bị `.env` với các biến API, `TAILSCALE_IP` là IPv4 Tailscale thực tế, và `certs/server.crt`, `certs/server.key` với SAN khớp IP như hướng dẫn trên. Không đưa các tệp này vào Git hoặc artifact. Có thể đặt `compose.override.yaml` tại đây để cấu hình bổ sung; override được chụp cùng cấu hình từng bản, nhưng image ứng dụng và đường dẫn cert được overlay triển khai áp dụng sau cùng. Kiểm tra override cẩn thận vì nó được chạy với quyền Docker.
+Tạo repository variable `DEPLOY_DIR` là đường dẫn tuyệt đối tới thư mục đã tồn tại trên máy đích. Trong thư mục này chuẩn bị `.env` với các biến API, `TAILSCALE_IP` là IPv4 Tailscale thực tế, `TAILSCALE_HOSTNAME` là tên DNS đầy đủ của máy, và `certs/server.crt`, `certs/server.key` khớp tên DNS như hướng dẫn trên. Không đưa các tệp này vào Git hoặc artifact. Có thể đặt `compose.override.yaml` tại đây để cấu hình bổ sung; override được chụp cùng cấu hình từng bản, nhưng image ứng dụng và đường dẫn cert được overlay triển khai áp dụng sau cùng. Kiểm tra override cẩn thận vì nó được chạy với quyền Docker.
 
-Deploy được tuần tự hóa; workflow bỏ qua commit đã cũ khi kiểm tra `main`, nhưng push mới vẫn có thể xảy ra ngay sau lần kiểm tra. Script lưu cấu hình tại `releases/<commit>` và metadata bản khỏe tại `current.json`; không xóa `.env`, cert hay override. Nó xác thực HTTPS qua Nginx bằng cert đã cấu hình, kiểm tra health và image đang chạy. Nếu áp dụng hoặc health thất bại, script thử khôi phục bản khỏe trước đó và workflow vẫn báo lỗi. Lần đầu không có bản để khôi phục; rollback cũng có thể thất bại nếu image cũ bị xóa hoặc Docker/cấu hình hỏng. Không xóa image cũ khi còn cần rollback. Snapshot theo commit không bị ghi đè, vì vậy chạy lại cùng commit sẽ bị từ chối. Xem log workflow và log Docker trên máy đích khi lỗi; log có thể chứa thông tin nhạy cảm. Restart container làm mất trạng thái phiên Streamlit.
+Deploy được tuần tự hóa; workflow bỏ qua commit đã cũ khi kiểm tra `main`, nhưng push mới vẫn có thể xảy ra ngay sau lần kiểm tra. Script lưu cấu hình tại `releases/<commit>` và metadata bản khỏe tại `current.json`; không xóa `.env`, cert hay override. Nó xác thực HTTPS qua Nginx bằng CA hệ thống và tên DNS đã cấu hình, kiểm tra health và image đang chạy. Nếu áp dụng hoặc health thất bại, script thử khôi phục bản khỏe trước đó và workflow vẫn báo lỗi. Lần đầu không có bản để khôi phục; rollback cũng có thể thất bại nếu image cũ bị xóa hoặc Docker/cấu hình hỏng. Không xóa image cũ khi còn cần rollback. Snapshot theo commit không bị ghi đè, vì vậy chạy lại cùng commit sẽ bị từ chối. Xem log workflow và log Docker trên máy đích khi lỗi; log có thể chứa thông tin nhạy cảm. Restart container làm mất trạng thái phiên Streamlit.
 
 Cấu hình GitHub, đăng ký runner và cấp quyền truy cập máy đích phải được thực hiện riêng; kiểm thử giả lập không chứng minh deploy thực tế hoặc HTTPS qua Tailscale hoạt động.
 

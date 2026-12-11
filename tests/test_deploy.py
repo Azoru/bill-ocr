@@ -22,7 +22,9 @@ def setup(tmp_path):
     source = tmp_path / "source"
     (root / "certs").mkdir(parents=True)
     (source / "nginx").mkdir(parents=True)
-    (root / ".env").write_text("TAILSCALE_IP=100.100.100.100\nSECRET=do-not-log\n")
+    (root / ".env").write_text(
+        "TAILSCALE_IP=100.100.100.100\nTAILSCALE_HOSTNAME=abc.example.ts.net\nSECRET=do-not-log\n"
+    )
     for name in ("server.crt", "server.key"):
         (root / "certs" / name).write_text("fake")
     (source / "compose.yaml").write_text("services: {}")
@@ -50,7 +52,7 @@ def test_success_snapshots_and_records_image_id(setup, monkeypatch):
     assert (release / "compose.override.yaml").read_text() == "user override"
     assert (release / ".env").resolve() == root / ".env"
     assert (release / "certs").resolve() == root / "certs"
-    apply.assert_called_once_with(release, root, "100.100.100.100", IMAGE)
+    apply.assert_called_once_with(release, root, "100.100.100.100", "abc.example.ts.net", IMAGE)
     (source / "nginx/default.conf").write_text("new nginx")
     assert (release / "nginx/default.conf").read_text() == "old nginx"
 
@@ -62,7 +64,7 @@ def test_failure_rolls_back_previous_snapshot(setup, monkeypatch, failure, capsy
     monkeypatch.setattr(deploy, "command", lambda *a, **kw: IMAGE)
     calls = []
 
-    def apply(release, directory, ip, image):
+    def apply(release, directory, ip, host, image):
         calls.append((release, image))
         if len(calls) == 1:
             raise deploy.DeployError(failure)
@@ -117,7 +119,7 @@ def test_apply_verifies_image_and_health(setup, monkeypatch):
     monkeypatch.setattr(deploy, "compose", compose)
     monkeypatch.setattr(deploy, "check_image", verify)
     monkeypatch.setattr(deploy, "health", health)
-    deploy.apply(release, root, "100.100.100.100", IMAGE)
+    deploy.apply(release, root, "100.100.100.100", "abc.example.ts.net", IMAGE)
     assert "--pull" in compose.call_args.args and "missing" in compose.call_args.args
     assert verify.call_count == 2
     health.assert_called_once()
@@ -132,8 +134,7 @@ def test_image_mismatch_rejected(setup, monkeypatch):
         deploy.check_image(release, root, "100.100.100.100", IMAGE)
 
 
-def test_health_uses_certificate_and_both_endpoints(setup, monkeypatch):
-    root, _, _ = setup
+def test_health_uses_certificate_and_both_endpoints(monkeypatch):
     response = Mock()
     response.__enter__ = Mock(return_value=response)
     response.__exit__ = Mock(return_value=False)
@@ -145,15 +146,14 @@ def test_health_uses_certificate_and_both_endpoints(setup, monkeypatch):
     create = Mock(return_value=context)
     monkeypatch.setattr(deploy.ssl, "create_default_context", create)
     monkeypatch.setattr(deploy.urllib.request, "build_opener", lambda *a: opener)
-    deploy.health(root, "100.100.100.100")
-    create.assert_called_once_with(cafile=str(root / "certs/server.crt"))
+    deploy.health("abc.example.ts.net")
+    create.assert_called_once_with()
     assert [x.args[0] for x in opener.open.call_args_list] == [
-        "https://100.100.100.100/ocr/", "https://100.100.100.100/ocr/_stcore/health"
+        "https://abc.example.ts.net/ocr/", "https://abc.example.ts.net/ocr/_stcore/health"
     ]
 
 
-def test_health_timeout_is_bounded(setup, monkeypatch):
-    root, _, _ = setup
+def test_health_timeout_is_bounded(monkeypatch):
     opener = Mock()
     opener.open.side_effect = OSError("secret")
     monkeypatch.setattr(deploy.ssl, "create_default_context", lambda **kw: Mock())
@@ -161,7 +161,7 @@ def test_health_timeout_is_bounded(setup, monkeypatch):
     clock = iter([0, 1, 61])
     monkeypatch.setattr(deploy.time, "monotonic", lambda: next(clock))
     with pytest.raises(deploy.DeployError, match="timed out"):
-        deploy.health(root, "100.100.100.100")
+        deploy.health("abc.example.ts.net")
 
 
 def test_missing_config_and_invalid_ip_fail_before_docker(setup, monkeypatch):
@@ -173,6 +173,17 @@ def test_missing_config_and_invalid_ip_fail_before_docker(setup, monkeypatch):
         deploy.deploy(args)
     (root / "certs/server.key").write_text("fake")
     (root / ".env").write_text("TAILSCALE_IP=not-an-ip\n")
+    with pytest.raises(deploy.DeployError):
+        deploy.deploy(args)
+    command.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["", "100.100.100.100", "abc.example.ts.net/path", "-abc.example.ts.net"])
+def test_invalid_hostname_fails_before_docker(setup, monkeypatch, value):
+    root, _, args = setup
+    (root / ".env").write_text(f"TAILSCALE_IP=100.100.100.100\nTAILSCALE_HOSTNAME={value}\n")
+    command = Mock()
+    monkeypatch.setattr(deploy, "command", command)
     with pytest.raises(deploy.DeployError):
         deploy.deploy(args)
     command.assert_not_called()

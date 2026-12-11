@@ -37,22 +37,34 @@ def command(args, *, env=None):
         raise DeployError("Docker command failed or timed out") from exc
 
 
-def address(env_file):
-    # TAILSCALE_IP is intentionally parsed without expanding other secret values.
+def setting(env_file, name):
+    # Read only the requested literal value; do not expand or log secrets.
     matches = []
     for line in env_file.read_text().splitlines():
-        match = re.fullmatch(r"\s*(?:export\s+)?TAILSCALE_IP\s*=\s*(.*?)\s*", line)
+        match = re.fullmatch(rf"\s*(?:export\s+)?{name}\s*=\s*(.*?)\s*", line)
         if match:
             value = match.group(1)
             if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
                 value = value[1:-1]
             matches.append(value)
+    if len(matches) != 1:
+        raise DeployError(f".env must contain exactly one literal {name}")
+    return matches[0]
+
+
+def address(env_file):
     try:
-        if len(matches) != 1:
-            raise ValueError
-        return str(ipaddress.IPv4Address(matches[0]))
+        return str(ipaddress.IPv4Address(setting(env_file, "TAILSCALE_IP")))
     except ValueError as exc:
-        raise DeployError(".env must contain exactly one literal TAILSCALE_IP IPv4 address") from exc
+        raise DeployError("TAILSCALE_IP must be an IPv4 address") from exc
+
+
+def hostname(env_file):
+    value = setting(env_file, "TAILSCALE_HOSTNAME").lower()
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if len(value) > 253 or not re.fullmatch(rf"{label}\.{label}\.ts\.net", value):
+        raise DeployError("TAILSCALE_HOSTNAME must be a full Tailscale DNS name")
+    return value
 
 
 def compose(release, deploy, ip, image, *args):
@@ -109,9 +121,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def health(deploy, ip):
+def health(host):
     try:
-        context = ssl.create_default_context(cafile=str(deploy / "certs" / "server.crt"))
+        context = ssl.create_default_context()
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context), NoRedirect()
         )
@@ -122,7 +134,7 @@ def health(deploy, ip):
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise DeployError("HTTPS health check timed out")
-                    with opener.open(f"https://{ip}{path}", timeout=min(3, remaining)) as response:
+                    with opener.open(f"https://{host}{path}", timeout=min(3, remaining)) as response:
                         if response.status != 200:
                             raise ValueError
                         if path.endswith("health") and response.read(128).strip() != b"ok":
@@ -137,10 +149,10 @@ def health(deploy, ip):
         raise DeployError("could not initialize TLS health check") from exc
 
 
-def apply(release, deploy, ip, image):
+def apply(release, deploy, ip, host, image):
     compose(release, deploy, ip, image, "up", "-d", "--no-build", "--pull", "missing", "--remove-orphans")
     check_image(release, deploy, ip, image)
-    health(deploy, ip)
+    health(host)
     check_image(release, deploy, ip, image)
 
 
@@ -190,6 +202,7 @@ def deploy(args):
         if not path.is_file():
             raise DeployError("required deployment or release configuration is missing")
     ip = address(deploy_dir / ".env")
+    host = hostname(deploy_dir / ".env")
     with (deploy_dir / ".deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         previous = read_current(deploy_dir)
@@ -199,7 +212,7 @@ def deploy(args):
             raise DeployError("could not resolve local image ID")
         release = snapshot(deploy_dir, source, args.sha)
         try:
-            apply(release, deploy_dir, ip, image_id)
+            apply(release, deploy_dir, ip, host, image_id)
             save_current(deploy_dir, args.sha, image_id)
         except (DeployError, OSError) as exc:
             print("Deployment failed; attempting rollback.", file=sys.stderr)
@@ -207,7 +220,7 @@ def deploy(args):
                 print("Rollback unavailable: no previous healthy release.", file=sys.stderr)
             else:
                 try:
-                    apply(deploy_dir / "releases" / previous["sha"], deploy_dir, ip, previous["image"])
+                    apply(deploy_dir / "releases" / previous["sha"], deploy_dir, ip, host, previous["image"])
                     print("Previous healthy release restored.", file=sys.stderr)
                 except (DeployError, OSError):
                     print("Rollback failed; manual intervention required.", file=sys.stderr)
