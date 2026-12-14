@@ -1,0 +1,17 @@
+[package]
+name = "bill-ocr"
+version = "0.1.0"
+edition = "2024"
+
+[build]
+target = "x86_64-pc-windows-msvc"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[package.metadata.packager]
+before-packaging-command = "cargo build --release"
