@@ -1,0 +1,139 @@
+use gpui_kit::base::Root;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AppContext as _, TestAppContext, WindowOptions, init, open_window, px, size};
+
+use crate::history::{HistoryLayout, HistoryView};
+
+fn open_history(
+    cx: &mut TestAppContext,
+) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<HistoryView>) {
+    cx.update(|cx| {
+        init(cx);
+    });
+    let _ = cx.update(|cx| {
+        open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| HistoryView::new(window, cx))
+        })
+    });
+    cx.run_until_parked();
+    let handle = cx.update(|cx| {
+        assert_eq!(cx.windows().len(), 1);
+        cx.windows()[0]
+    });
+    let root = handle.downcast::<Root>().expect("Root");
+    let view = root
+        .read_with(cx, |root, _| {
+            root.view()
+                .clone()
+                .downcast::<HistoryView>()
+                .expect("HistoryView")
+        })
+        .unwrap();
+    (handle, view)
+}
+
+#[gpui_kit::test]
+fn lists_sessions_and_hides_notes(cx: &mut TestAppContext) {
+    let (handle, view) = open_history(cx);
+    cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("history-list").visible());
+        assert!(window.find(("history-session", 1u64)).visible());
+        assert!(window.find(("history-session", 2u64)).visible());
+        assert!(window.find(("history-session", 3u64)).visible());
+        assert!(window.try_find("ocr-note-toolbar").is_none());
+        assert!(window.try_find(("ocr-note", 0u64)).is_none());
+        assert!(window.try_find(("ocr-note", 1u64)).is_none());
+        assert!(window.find("history-ocr-text").visible());
+        assert!(window.find("history-carousel").visible());
+    })
+    .unwrap();
+    view.read_with(cx, |history, _| {
+        assert_eq!(history.layout(), HistoryLayout::List);
+        assert_eq!(history.selected_session_id().unwrap().raw(), 1);
+        assert!(
+            !history
+                .workspace()
+                .session(history.selected_session_id().unwrap())
+                .unwrap()
+                .bills()[0]
+                .note()
+                .is_empty()
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn three_layouts_switch(cx: &mut TestAppContext) {
+    let (handle, view) = open_history(cx);
+    cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("history-layout-details", cx);
+        window.render_frame(cx);
+        assert!(window.find("history-details").visible());
+        assert!(window.find("history-details-header").visible());
+        assert!(window.try_find("history-list").is_none());
+    })
+    .unwrap();
+    view.read_with(cx, |history, _| {
+        assert_eq!(history.layout(), HistoryLayout::Details);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.click("history-layout-icons", cx);
+        window.render_frame(cx);
+        assert!(window.find("history-icons").visible());
+        assert!(window.find(("history-icon", 1u64)).visible());
+        assert!(window.try_find("history-details").is_none());
+    })
+    .unwrap();
+    view.read_with(cx, |history, _| {
+        assert_eq!(history.layout(), HistoryLayout::LargeIcon);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.click("history-layout-list", cx);
+        window.render_frame(cx);
+        assert!(window.find("history-list").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn search_by_name_hides_other_sessions(cx: &mut TestAppContext) {
+    let (handle, view) = open_history(cx);
+    cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        view.update(cx, |history, cx| {
+            history.set_search("phieu-kho", window, cx);
+        });
+        window.render_frame(cx);
+        assert!(window.find(("history-session", 2u64)).visible());
+        assert!(window.try_find(("history-session", 1u64)).is_none());
+        assert!(window.try_find(("history-session", 3u64)).is_none());
+    })
+    .unwrap();
+    view.read_with(cx, |history, cx| {
+        assert_eq!(history.visible_sessions(cx).len(), 1);
+        assert_eq!(history.visible_sessions(cx)[0].raw(), 2);
+    });
+}
+
+#[gpui_kit::test]
+fn loading_session_has_no_committed_table(cx: &mut TestAppContext) {
+    let (handle, view) = open_history(cx);
+    cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(("history-session", 3u64), cx);
+        window.render_frame(cx);
+        assert!(window.try_find("history-ocr-text").is_none());
+        assert!(window.try_find("ocr-note-toolbar").is_none());
+        assert!(window.try_find("history-carousel").is_none());
+    })
+    .unwrap();
+    view.read_with(cx, |history, _| {
+        assert_eq!(history.selected_session_id().unwrap().raw(), 3);
+    });
+}

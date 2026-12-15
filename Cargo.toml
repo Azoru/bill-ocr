@@ -1,17 +1,18 @@
-[package]
-name = "bill-ocr"
+[workspace]
+resolver = "2"
+members = [
+    "crates/app",
+    "crates/bills",
+    "crates/ocr",
+    "crates/shared",
+]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[build]
-target = "x86_64-pc-windows-msvc"
-
-[dependencies]
-gpui = "0.3.0"
-gpui_platform = "0.3.0"
-
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
-
-[package.metadata.packager]
-before-packaging-command = "cargo build --release"
+[workspace.dependencies]
+gpui-kit = "1.0.0"
+bills = { path = "crates/bills" }
+ocr = { path = "crates/ocr" }
+shared = { path = "crates/shared" }

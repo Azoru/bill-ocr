@@ -1,0 +1,631 @@
+use crate::appearance::{
+    appearance, appearance_settings, apply_theme, ensure_appearance, ThemePreference,
+};
+use bills::{BillView, HistoryView};
+use gpui_kit::component::{
+    IconName, Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
+    button::{Button, ButtonVariants as _},
+    h_flex, h_resizable,
+    label::Label,
+    resizable_panel,
+    sidebar::{Sidebar, SidebarCollapsible, SidebarFooter, SidebarMenu, SidebarMenuItem},
+};
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::*;
+
+/// Thanh tiêu đề tiếng Việt (A3). Không bo góc cửa sổ ở đây (A4 blocked).
+pub const WINDOW_TITLE: &str = "OCR hóa đơn";
+
+/// A7: `ResizablePanel::size` nhận Pixels. Ảnh hẹp hơn preview để ưu tiên kết quả.
+pub const OCR_IMAGE_PANE_INITIAL: Pixels = px(320.);
+/// A7: panel preview/kết quả rộng hơn panel ảnh.
+pub const OCR_PREVIEW_PANE_INITIAL: Pixels = px(480.);
+
+/// Ba màn trong một cửa sổ (A12). Mặc định OCR.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AppScreen {
+    #[default]
+    Ocr,
+    History,
+    Settings,
+}
+
+/// Một cửa sổ: TitleBar + Sidebar + nội dung. Không Dock, không Toolbar (A13).
+pub struct AppShell {
+    screen: AppScreen,
+    ocr: Entity<BillView>,
+    history: Entity<HistoryView>,
+    appearance_sub: Option<Subscription>,
+}
+
+impl AppShell {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        ensure_appearance(cx);
+        Self {
+            screen: AppScreen::Ocr,
+            ocr: cx.new(BillView::new),
+            history: cx.new(|cx| HistoryView::new(window, cx)),
+            appearance_sub: None,
+        }
+    }
+
+    fn follow_system_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.appearance_sub = Some(window.observe_window_appearance({
+            let this = cx.weak_entity();
+            move |window, cx| {
+                if this.upgrade().is_none() {
+                    return;
+                }
+                if appearance(cx).theme == ThemePreference::Auto {
+                    Theme::change(
+                        ThemeMode::from(window.appearance()),
+                        Some(window),
+                        cx,
+                    );
+                }
+            }
+        }));
+    }
+
+    pub fn screen(&self) -> AppScreen {
+        self.screen
+    }
+
+    pub fn show_ocr(&mut self, cx: &mut Context<Self>) {
+        self.screen = AppScreen::Ocr;
+        cx.notify();
+    }
+
+    pub fn show_history(&mut self, cx: &mut Context<Self>) {
+        self.screen = AppScreen::History;
+        cx.notify();
+    }
+
+    pub fn show_settings(&mut self, cx: &mut Context<Self>) {
+        self.screen = AppScreen::Settings;
+        cx.notify();
+    }
+
+    pub fn ocr_view(&self) -> &Entity<BillView> {
+        &self.ocr
+    }
+
+    pub fn history_view(&self) -> &Entity<HistoryView> {
+        &self.history
+    }
+
+    /// Finish the selected mock OCR job as loaded; notify only if background (J2).
+    pub fn finish_mock_ocr_loaded(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ok = self
+            .ocr
+            .update(cx, |ocr, cx| ocr.complete_selected_mock_ocr(cx));
+        if ok {
+            crate::notify::notify_ocr_if_background(
+                window,
+                cx,
+                crate::notify::OcrNotifyKind::Success,
+            );
+        }
+    }
+
+    /// Finish the selected mock OCR job as failed; notify only if background (J2).
+    pub fn finish_mock_ocr_failed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ok = self
+            .ocr
+            .update(cx, |ocr, cx| ocr.fail_selected_mock_ocr(cx));
+        if ok {
+            crate::notify::notify_ocr_if_background(
+                window,
+                cx,
+                crate::notify::OcrNotifyKind::Failed,
+            );
+        }
+    }
+}
+
+impl Render for AppShell {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.weak_entity();
+        let screen = self.screen;
+        let density_size = appearance(cx).density.size();
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(TitleBar::new().child(Label::new(WINDOW_TITLE)))
+            .child(
+                h_flex()
+                    .id("app-shell-content")
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(
+                        Sidebar::new("app-sidebar")
+                            .collapsible(SidebarCollapsible::None)
+                            .child(
+                                SidebarMenu::new()
+                                    .child(
+                                        SidebarMenuItem::new("OCR")
+                                            .id("nav-ocr")
+                                            .active(screen == AppScreen::Ocr)
+                                            .on_click({
+                                                let this = this.clone();
+                                                move |_, _, cx| {
+                                                    let _ = this.update(cx, |shell, cx| {
+                                                        shell.show_ocr(cx);
+                                                    });
+                                                }
+                                            }),
+                                    )
+                                    .child(
+                                        SidebarMenuItem::new("Lịch sử")
+                                            .id("nav-history")
+                                            .active(screen == AppScreen::History)
+                                            .on_click({
+                                                let this = this.clone();
+                                                move |_, _, cx| {
+                                                    let _ = this.update(cx, |shell, cx| {
+                                                        shell.show_history(cx);
+                                                    });
+                                                }
+                                            }),
+                                    ),
+                            )
+                            .footer(
+                                SidebarFooter::new().child(
+                                    Button::new("app-settings")
+                                        .ghost()
+                                        .with_size(density_size)
+                                        .icon(IconName::Settings)
+                                        .tooltip("Cài đặt")
+                                        .selected(screen == AppScreen::Settings)
+                                        .on_click({
+                                            let this = this.clone();
+                                            move |_, _, cx| {
+                                                let _ = this.update(cx, |shell, cx| {
+                                                    shell.show_settings(cx);
+                                                });
+                                            }
+                                        }),
+                                ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("app-page")
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .child(match screen {
+                                AppScreen::Ocr => ocr_page(self.ocr.clone()),
+                                AppScreen::History => history_page(self.history.clone()),
+                                AppScreen::Settings => settings_page(cx),
+                            }),
+                    ),
+            )
+    }
+}
+
+fn ocr_page(ocr: Entity<BillView>) -> AnyElement {
+    h_resizable("ocr-split")
+        .child(
+            resizable_panel()
+                .size(OCR_IMAGE_PANE_INITIAL)
+                .child(
+                    div()
+                        .id("ocr-image-pane")
+                        .test_support()
+                        .size_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .p_4()
+                        .child(ocr),
+                ),
+        )
+        .child(
+            resizable_panel()
+                .size(OCR_PREVIEW_PANE_INITIAL)
+                .child(
+                    div()
+                        .id("ocr-preview-pane")
+                        .test_support()
+                        .size_full()
+                        .min_w_0()
+                        .p_4()
+                        .child(Label::new("Xem trước kết quả")),
+                ),
+        )
+        .into_any_element()
+}
+
+fn history_page(history: Entity<HistoryView>) -> AnyElement {
+    div()
+        .id("screen-history")
+        .test_support()
+        .size_full()
+        .min_h_0()
+        .child(history)
+        .into_any_element()
+}
+
+fn settings_page(cx: &App) -> AnyElement {
+    div()
+        .id("screen-settings")
+        .test_support()
+        .size_full()
+        .child(appearance_settings(cx))
+        .into_any_element()
+}
+
+pub fn app_window_options() -> WindowOptions {
+    TitleBar::window_options()
+}
+
+/// Mở đúng một cửa sổ; Root do `gpui_kit::open_window` gắn lớp ngoài (A1, A2).
+pub fn open_app_window(cx: &mut App) -> Task<Result<(AnyWindowHandle, Entity<AppShell>)>> {
+    assert!(
+        cx.windows().is_empty(),
+        "bill-ocr không mở cửa sổ thứ hai"
+    );
+    open_window(app_window_options(), cx, |window, cx| {
+        let view = cx.new(|cx| AppShell::new(window, cx));
+        apply_theme(cx);
+        view.update(cx, |shell, cx| {
+            shell.follow_system_appearance(window, cx);
+        });
+        view
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AppScreen, AppShell, OCR_IMAGE_PANE_INITIAL, OCR_PREVIEW_PANE_INITIAL, WINDOW_TITLE,
+        app_window_options, open_app_window,
+    };
+    use gpui_kit::base::Root;
+    use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
+    use gpui_kit::{
+        App, AppContext as _, ElementId, MouseButton, TestAppContext, Window, init, px, size,
+    };
+
+    fn click_labeled(window: &mut Window, label: &str, cx: &mut App) {
+        let pos = window.find_by_label(label).bounds().center();
+        window.pointer_move(pos, None, cx);
+        window.pointer_down(pos, MouseButton::Left, cx);
+        window.pointer_up(pos, MouseButton::Left, cx);
+    }
+
+    fn open_shell(cx: &mut TestAppContext) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
+        cx.update(|cx| {
+            init(cx);
+        });
+        let _ = cx.update(open_app_window);
+        cx.run_until_parked();
+        let handle = cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 1);
+            cx.windows()[0]
+        });
+        let root = handle.downcast::<Root>().expect("Root là lớp ngoài cùng");
+        let view = root
+            .read_with(cx, |root, _| {
+                root.view()
+                    .clone()
+                    .downcast::<AppShell>()
+                    .expect("AppShell")
+            })
+            .unwrap();
+        (handle, view)
+    }
+
+    #[test]
+    fn title_bar_window_options_are_custom_modern() {
+        let options = app_window_options();
+        let titlebar = options.titlebar.expect("TitleBar owns the chrome");
+        assert!(titlebar.appears_transparent);
+        assert!(options.app_owns_titlebar_drag);
+        assert!(titlebar.title.is_none());
+    }
+
+    #[test]
+    fn window_title_is_vietnamese() {
+        assert_eq!(WINDOW_TITLE, "OCR hóa đơn");
+    }
+
+    #[test]
+    fn default_screen_is_ocr() {
+        assert_eq!(AppScreen::default(), AppScreen::Ocr);
+    }
+
+    #[test]
+    fn preview_pane_starts_wider_than_image() {
+        assert!(OCR_PREVIEW_PANE_INITIAL > OCR_IMAGE_PANE_INITIAL);
+    }
+
+    #[test]
+    fn windows_msvc_flags_are_present() {
+        let config = include_str!("../../../.cargo/config.toml");
+        assert!(config.contains("x86_64-pc-windows-msvc"));
+        assert!(config.contains("+crt-static"));
+    }
+
+    #[gpui_kit::test]
+    fn init_once_opens_one_window_with_root_and_title_bar(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 1);
+        });
+        let root = handle.downcast::<Root>().expect("Root là lớp ngoài cùng");
+        let root_view = root.read_with(cx, |root, _| root.view().clone()).unwrap();
+        assert_eq!(root_view.entity_id(), view.entity_id());
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find("title-bar").visible());
+            assert!(window.try_find("dock").is_none());
+            assert!(window.try_find("dock-area").is_none());
+            assert!(window.try_find("toolbar").is_none());
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
+    #[should_panic(expected = "không mở cửa sổ thứ hai")]
+    fn refuses_a_second_window(cx: &mut TestAppContext) {
+        let _ = open_shell(cx);
+        let _ = cx.update(open_app_window);
+    }
+
+    fn resize_handle_id() -> ElementId {
+        ElementId::NamedInteger("resizable-handle".into(), 0)
+    }
+
+    #[gpui_kit::test]
+    fn ocr_is_default_with_resizable_split(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.screen(), AppScreen::Ocr);
+        });
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find_by_label("OCR").visible());
+            assert!(window.find_by_label("Lịch sử").visible());
+            let image = window.find("ocr-image-pane");
+            let preview = window.find("ocr-preview-pane");
+            assert!(image.visible());
+            assert!(preview.visible());
+            assert!(
+                preview.bounds().size.width > image.bounds().size.width,
+                "A7: preview pane wider than image pane"
+            );
+            assert!(window.find(resize_handle_id()).visible());
+            assert!(window.try_find("screen-history").is_none());
+            assert!(window.try_find("screen-settings").is_none());
+            assert!(window.try_find("dock").is_none());
+            assert!(window.try_find("dock-area").is_none());
+            assert!(window.try_find("toolbar").is_none());
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn settings_gear_replaces_page_in_same_window(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.simulate_window_resize(handle, size(px(1200.), px(800.)));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("app-settings", cx);
+            window.render_frame(cx);
+            assert!(window.find("screen-settings").visible());
+            assert!(!window.find_all_by_label("Mật độ").is_empty());
+            assert!(window.try_find("ocr-image-pane").is_none());
+            assert!(window.try_find("ocr-preview-pane").is_none());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.screen(), AppScreen::Settings);
+        });
+        cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 1);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn three_screens_share_one_window(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            click_labeled(window, "Lịch sử", cx);
+            window.render_frame(cx);
+            assert!(window.find("screen-history").visible());
+            assert!(window.try_find("ocr-image-pane").is_none());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.screen(), AppScreen::History);
+        });
+
+        cx.update_window(handle, |_, window, cx| {
+            window.click("app-settings", cx);
+            window.render_frame(cx);
+            assert!(window.find("screen-settings").visible());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.screen(), AppScreen::Settings);
+        });
+
+        cx.update_window(handle, |_, window, cx| {
+            click_labeled(window, "OCR", cx);
+            window.render_frame(cx);
+            assert!(window.find(resize_handle_id()).visible());
+            assert!(window.find("ocr-image-pane").visible());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.screen(), AppScreen::Ocr);
+        });
+        cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 1);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn settings_page_shows_vietnamese_theme_and_density(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.simulate_window_resize(handle, size(px(1200.), px(800.)));
+        cx.update(|cx| {
+            view.update(cx, |shell, cx| shell.show_settings(cx));
+        });
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find("screen-settings").visible());
+            assert!(!window.find_all_by_label("Giao diện").is_empty());
+            assert!(!window.find_all_by_label("Chủ đề").is_empty());
+            assert!(!window.find_all_by_label("Mật độ").is_empty());
+            assert_eq!(cx.windows().len(), 1);
+        })
+        .unwrap();
+        cx.update(|cx| {
+            let appearance = crate::appearance::appearance(cx);
+            assert_eq!(appearance.density, crate::Density::Spacious);
+            assert_eq!(appearance.theme, crate::ThemePreference::Auto);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn ocr_page_has_attachment_and_dialog_controls(cx: &mut TestAppContext) {
+        let (handle, _) = open_shell(cx);
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find("ocr-attachment").visible());
+            assert!(window.find("open-image-dialog").visible());
+            assert!(window.find_by_label("Mở ảnh").visible());
+            assert!(window.try_find("ocr-carousel").is_none());
+            assert!(window.try_find("ocr-shimmer").is_none());
+            assert_eq!(cx.windows().len(), 1);
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn dialog_open_shows_image_and_shimmer_for_png(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("open-image-dialog", cx);
+        })
+        .unwrap();
+        assert!(cx.did_prompt_for_paths());
+        cx.simulate_path_prompt_response(|_| {
+            Some(vec![std::path::PathBuf::from("hoa-don.png")])
+        });
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find(("ocr-image", 1u64)).visible());
+            assert!(window.find("ocr-shimmer").visible());
+            assert!(window.try_find("ocr-carousel").is_none());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, cx| {
+            let ocr = shell.ocr_view().read(cx);
+            assert_eq!(ocr.workspace().current_session().len(), 1);
+            assert!(ocr.selected_bill().unwrap().ocr().is_loading());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn attachment_open_refuses_heic(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("ocr-attachment", cx);
+        })
+        .unwrap();
+        cx.simulate_path_prompt_response(|_| {
+            Some(vec![std::path::PathBuf::from("phone.heic")])
+        });
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find(("ocr-image", 1u64)).is_none());
+            assert!(window.try_find("ocr-shimmer").is_none());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, cx| {
+            assert!(shell.ocr_view().read(cx).workspace().current_session().is_empty());
+        });
+        cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 1);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn history_page_lists_sessions_without_notes(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.simulate_window_resize(handle, size(px(1200.), px(800.)));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            click_labeled(window, "Lịch sử", cx);
+            window.render_frame(cx);
+            assert!(window.find("screen-history").visible());
+            assert!(window.find("history-list").visible());
+            assert!(window.find(("history-session", 1u64)).visible());
+            assert!(window.find("history-search").visible());
+            assert!(window.try_find("ocr-note-toolbar").is_none());
+            assert!(window.find("history-carousel").visible());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, cx| {
+            assert_eq!(shell.screen(), AppScreen::History);
+            assert_eq!(shell.history_view().read(cx).layout(), bills::HistoryLayout::List);
+        });
+        cx.update_window(handle, |_, window, cx| {
+            window.click("history-layout-details", cx);
+            window.render_frame(cx);
+            assert!(window.find("history-details").visible());
+            window.click("history-layout-icons", cx);
+            window.render_frame(cx);
+            assert!(window.find("history-icons").visible());
+        })
+        .unwrap();
+        cx.update_window(handle, |_, window, cx| {
+            click_labeled(window, "OCR", cx);
+            window.render_frame(cx);
+            assert!(window.find("ocr-image-pane").visible());
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn two_bills_show_carousel(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.update(|cx| {
+            view.update(cx, |shell, cx| {
+                shell.ocr_view().update(cx, |ocr, cx| {
+                    ocr.open_paths(
+                        [
+                            std::path::PathBuf::from("a.jpg"),
+                            std::path::PathBuf::from("b.jpeg"),
+                        ],
+                        cx,
+                    );
+                });
+            });
+        });
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find("ocr-carousel").visible());
+            assert!(window.find(("ocr-image", 2u64)).visible());
+            assert!(window.find("ocr-shimmer").visible());
+        })
+        .unwrap();
+        view.read_with(cx, |shell, cx| {
+            let ocr = shell.ocr_view().read(cx);
+            assert_eq!(ocr.workspace().current_session().len(), 2);
+            assert_eq!(ocr.selected_bill_id().unwrap().raw(), 2);
+        });
+    }
+}
