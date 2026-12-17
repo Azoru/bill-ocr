@@ -13,6 +13,7 @@ Trạng thái: `todo` | `blocked` | `done`
 | ID | Task | Trạng thái | Ghi chú |
 | --- | --- | --- | --- |
 | ICON-1 | IconButton và các nút lệnh RTE dùng icon | done | `crates/components`, `crates/bills` |
+| RTE-1 | Tách Editor + decorations + toolbar thành RTE reusable | done | `crates/components`; cap ký tự optional, mặc định tắt; bills bật 1000 |
 
 ## A. Nền tảng cửa sổ (`crates/app`)
 

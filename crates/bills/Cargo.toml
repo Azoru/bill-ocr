@@ -10,8 +10,6 @@ components.workspace = true
 ocr.workspace = true
 shared.workspace = true
 app_assets.workspace = true
-lsp-types = "0.97"
-anyhow = "1"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

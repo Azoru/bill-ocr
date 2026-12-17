@@ -1,5 +1,16 @@
+mod rte_model;
+mod rte_view;
+
+#[cfg(test)]
+mod rte_tests;
 #[cfg(test)]
 mod tests;
+
+pub use rte_model::{
+    BlockMark, HEADING_SIZE_RATIO, InlineMark, ListKind, RteCommand, RteDecorations, StickyStyle,
+    char_len, clamp_chars, insert_chars,
+};
+pub use rte_view::{RichTextEditor, RichTextEditorEvent};
 
 use std::time::Duration;
 

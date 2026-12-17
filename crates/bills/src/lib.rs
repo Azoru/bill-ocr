@@ -3,7 +3,6 @@ pub mod commands;
 pub mod history;
 pub mod model;
 pub mod note;
-pub mod note_editor;
 
 pub use bill_view::BillView;
 pub use commands::{accepts_image_path, open_bill, session_shows_carousel};
