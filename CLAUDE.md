@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Project rules for **bill-ocr**: a GPUI Kit desktop app (Windows MSVC). Follow [GPUI Kit Coding Guides](https://gpui-kit.com/docs/coding-guides/) and this file. Prefer the nearest crate’s existing code over other UI frameworks.
+Project rules for **bill-ocr**: a GPUI Kit desktop app for Windows and macOS, currently Windows-first. Follow [GPUI Kit Coding Guides](https://gpui-kit.com/docs/coding-guides/) and this file. Prefer the nearest crate’s existing code over other UI frameworks.
 
 ## Orchestration (coordinator + implementer)
 
@@ -34,7 +34,12 @@ Dependencies: `app` → `bills` → `ocr` / `shared`. Keep the graph acyclic. Fe
 - Keep model fields and internal modules private. Re-export a small public surface from `lib.rs`.
 - Cross-crate: pass a deliberate type (Entity/handle, domain ID, command, event). Do not clone whole collections across boundaries.
 
-Windows build flags live in `.cargo/config.toml` (`x86_64-pc-windows-msvc`, `+crt-static`). Do not put `[build]` / target rustflags on a workspace `Cargo.toml` package that no longer exists.
+Windows build flags live in `.cargo/config.toml` under `[target.x86_64-pc-windows-msvc]` (`+crt-static`). Do not put `[build]` / target rustflags on a workspace `Cargo.toml` package that no longer exists.
+
+- Windows-first is not Windows-only. Ordinary `cargo build`, `cargo run`, and `cargo test` must use the host target; never commit a global `build.target` override or platform-wide flags/linkers.
+- Keep platform flags and linkers in target-specific tables; scope platform-specific dependencies and code with target conditions / `cfg` when needed.
+- Use explicit `--target` only for intentional cross-compilation with the required target toolchain, linker, and SDK available.
+- Verify native commands on the available host and report unavailable platform checks honestly; one host passing does not guarantee all platforms work.
 
 ## Bootstrap and GPUI
 
@@ -44,6 +49,16 @@ Windows build flags live in `.cargo/config.toml` (`x86_64-pc-windows-msvc`, `+cr
 - `Context<Self>`: this entity’s mutations, listeners, events, `notify`. `App`: globals and entity lookup. `Window`: focus, actions, dispatch, keyed state, measurement, animation.
 
 Current bootstrap (`crates/app/src/main.rs`): `application().with_assets(...).run` → `init` → `open_window` → `BillView`. When adding Root, wrap the window content once at that open site.
+
+## Required Guides for current component work
+
+The coordinator and all agents must read and follow the relevant official Guides when changing these existing uses, and review and test the work against them. If a Guide conflicts with the project rules or design, or is unavailable, report the concrete conflict or unavailable source and do not invent guidance. The [component catalog](https://gpui-kit.com/component/) is separate component documentation, not a replacement for the Guides.
+
+- [RenderOnce](https://gpui-kit.com/docs/render-once/) — value-like component composition, including the note editor's buttons and text view.
+- [Entity](https://gpui-kit.com/docs/entity/) and [Event](https://gpui-kit.com/docs/event/) — retained input and carousel state and their subscriptions in the bill and history views.
+- [Focus](https://gpui-kit.com/docs/focus/) — keyboard focus for the history input and note editor, and Root's focus handling.
+- [Icons & Assets](https://gpui-kit.com/docs/assets/) — `Icon` / `IconName` in the bill and note views and asset registration in the app.
+- [Testing](https://gpui-kit.com/docs/test/) — component interaction and native snapshots; apply the project-specific testing rules below.
 
 ## Component unit
 
