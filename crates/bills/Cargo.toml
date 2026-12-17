@@ -6,10 +6,10 @@ edition.workspace = true
 [dependencies]
 tracing.workspace = true
 gpui-kit.workspace = true
+components.workspace = true
 ocr.workspace = true
 shared.workspace = true
 app_assets.workspace = true
-unicode-segmentation = "1"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

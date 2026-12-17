@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/app", "crates/app_assets",
     "crates/bills",
+    "crates/components",
     "crates/heroicons-cli",
     "crates/ocr",
     "crates/shared",
@@ -20,6 +21,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 bills = { path = "crates/bills" }
+components = { path = "crates/components" }
 ocr = { path = "crates/ocr" }
 shared = { path = "crates/shared" }
 app_assets = { path = "crates/app_assets" }

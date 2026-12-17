@@ -3,7 +3,6 @@ pub mod commands;
 pub mod history;
 pub mod model;
 pub mod note;
-pub mod note_editor;
 
 pub use bill_view::BillView;
 pub use commands::{accepts_image_path, open_bill, session_shows_carousel};
@@ -12,7 +11,9 @@ pub use history::{
     seed_history_mock, session_display_name,
 };
 pub use model::{Bill, BillId, BillWorkspace, Session, SessionId};
-pub use note::{NOTE_MAX_CHARS, NoteCommand, clamp_note, note_char_len};
+pub use note::{
+    NOTE_MAX_CHARS, NoteCommand, NoteDecorations, StickyStyle, clamp_note, note_char_len,
+};
 
 #[cfg(test)]
 mod history_model_tests;

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use app_assets::IconName;
+use components::{RichTextEditor, RichTextEditorEvent};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{
     Icon,
@@ -11,6 +12,7 @@ use gpui_kit::component::{
         CarouselState,
     },
     h_flex,
+    input::EditorState,
     label::Label,
     scroll::ScrollableElement as _,
     shimmer::ShimmerText,
@@ -21,53 +23,50 @@ use gpui_kit::*;
 
 use crate::commands::{open_bill, session_shows_carousel};
 use crate::model::{Bill, BillId, BillWorkspace};
-use crate::note::NoteCommand;
-use crate::note_editor::NoteEditorProps;
+use crate::note::{NOTE_MAX_CHARS, NoteCommand, NoteDecorations, StickyStyle};
 
 pub struct BillView {
     workspace: BillWorkspace,
     selected_bill_id: Option<BillId>,
     carousel: Entity<CarouselState>,
     _carousel_sub: Subscription,
-    pub(crate) note_focus: FocusHandle,
-    pub(crate) note_selection: std::ops::Range<usize>,
-    pub(crate) note_selection_reversed: bool,
-    pub(crate) note_dragging: bool,
-    pub(crate) note_drag_position: Option<Point<Pixels>>,
-    pub(crate) note_drag_task: Option<Task<()>>,
-    pub(crate) note_marked: Option<std::ops::Range<usize>>,
-    pub(crate) note_layout: std::rc::Rc<std::cell::RefCell<Option<TextLayout>>>,
-    pub(crate) note_scroll: ScrollHandle,
-    pub(crate) note_reveal: bool,
-    pub(crate) note_row: Option<usize>,
-    pub(crate) note_preferred_x: Option<Pixels>,
+    note: Entity<RichTextEditor>,
+    _note_change: Subscription,
+    _note_observe: Subscription,
+    note_reload: bool,
 }
 
 impl BillView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
-        crate::note_editor::bind_note_keys(cx);
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let carousel = cx.new(|_| CarouselState::new(0));
         let _carousel_sub = cx.subscribe(&carousel, |this, _, event: &CarouselEvent, cx| {
             let CarouselEvent::Change(index) = event;
             this.select_bill_at(*index, cx);
+        });
+        let note = cx.new(|cx| {
+            let mut rte = RichTextEditor::new(window, cx);
+            rte.set_id_prefix("ocr-note", cx);
+            rte.set_char_cap(Some(NOTE_MAX_CHARS), cx);
+            rte.set_placeholder("Ghi chú", cx);
+            rte
+        });
+        let _note_change = cx.subscribe(&note, |this, _rte, _: &RichTextEditorEvent, cx| {
+            this.ensure_selected_bill();
+            this.flush_note_to_bill(cx);
+        });
+        let _note_observe = cx.observe(&note, |this, _, cx| {
+            this.ensure_selected_bill();
+            this.flush_note_to_bill(cx);
         });
         Self {
             workspace: BillWorkspace::new(),
             selected_bill_id: None,
             carousel,
             _carousel_sub,
-            note_focus: cx.focus_handle(),
-            note_selection: 0..0,
-            note_selection_reversed: false,
-            note_dragging: false,
-            note_drag_position: None,
-            note_drag_task: None,
-            note_marked: None,
-            note_layout: Default::default(),
-            note_scroll: ScrollHandle::new(),
-            note_reveal: false,
-            note_row: None,
-            note_preferred_x: None,
+            note,
+            _note_change,
+            _note_observe,
+            note_reload: false,
         }
     }
 
@@ -88,7 +87,30 @@ impl BillView {
         self.workspace.current_session().bill(id)
     }
 
+    pub fn note_editor(&self, cx: &App) -> Entity<EditorState> {
+        self.note.read(cx).editor().clone()
+    }
+
+    pub fn sticky(&self, cx: &App) -> StickyStyle {
+        self.note.read(cx).sticky()
+    }
+
+    pub fn pull_editor_for_test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.note
+            .update(cx, |rte, cx| rte.pull_for_test(window, cx));
+        self.flush_note_to_bill(cx);
+    }
+
+    pub fn select_bill_for_test(&mut self, id: BillId, cx: &mut Context<Self>) {
+        self.flush_note_to_bill(cx);
+        self.selected_bill_id = Some(id);
+        self.note_reload = true;
+        self.sync_carousel(cx);
+        cx.notify();
+    }
+
     pub fn open_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>, cx: &mut Context<Self>) {
+        self.flush_note_to_bill(cx);
         for path in paths {
             let Some(text) = path.to_str() else {
                 continue;
@@ -97,21 +119,11 @@ impl BillView {
                 self.selected_bill_id = Some(id);
             }
         }
-        self.note_selection = 0..0;
-        self.note_selection_reversed = false;
-        self.note_dragging = false;
-        self.note_drag_position = None;
-        self.note_drag_task = None;
-        self.note_marked = None;
-        self.note_reveal = false;
-        self.note_row = None;
-        self.note_preferred_x = None;
-        self.note_scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
         self.sync_carousel(cx);
+        self.note_reload = true;
         cx.notify();
     }
 
-    /// Mock OCR loaded (I2). Used by app J2 when the job finishes.
     pub fn complete_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.selected_bill_id else {
             return false;
@@ -132,7 +144,6 @@ impl BillView {
         ok
     }
 
-    /// Mock OCR failed (I2). Used by app J2 when the job finishes.
     pub fn fail_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.selected_bill_id else {
             return false;
@@ -176,22 +187,14 @@ impl BillView {
     }
 
     fn select_bill_at(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.flush_note_to_bill(cx);
         self.selected_bill_id = self
             .workspace
             .current_session()
             .bills()
             .get(index)
             .map(Bill::id);
-        self.note_selection = 0..0;
-        self.note_selection_reversed = false;
-        self.note_dragging = false;
-        self.note_drag_position = None;
-        self.note_drag_task = None;
-        self.note_marked = None;
-        self.note_reveal = false;
-        self.note_row = None;
-        self.note_preferred_x = None;
-        self.note_scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
+        self.note_reload = true;
         cx.notify();
     }
 
@@ -228,6 +231,19 @@ impl BillView {
         id
     }
 
+    fn flush_note_to_bill(&mut self, cx: &mut App) {
+        let id = match self.selected_bill_id {
+            Some(id) => id,
+            None => return,
+        };
+        let text = self.note.read(cx).text(cx);
+        let decorations = self.note.read(cx).decorations().clone();
+        if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
+            bill.set_note(text);
+            bill.set_note_decorations(decorations);
+        }
+    }
+
     pub fn insert_note_text(&mut self, chunk: &str, cx: &mut Context<Self>) -> bool {
         let id = self.ensure_selected_bill();
         let ok = self
@@ -239,50 +255,49 @@ impl BillView {
                 bill.insert_note(at, chunk)
             })
             .unwrap_or(false);
+        if ok {
+            self.note_reload = true;
+        }
         cx.notify();
         ok
     }
 
-    pub fn apply_note_command(&mut self, command: NoteCommand, cx: &mut Context<Self>) {
-        let id = self.ensure_selected_bill();
-        if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
-            if self.note_selection.is_empty() {
-                let note = bill.note();
-                let formatted = crate::note::apply_command_on_range(note, 0..note.len(), command);
-                if crate::note::note_char_len(&formatted) <= crate::note::NOTE_MAX_CHARS && formatted != note {
-                    bill.set_note(formatted);
-                    self.note_selection = bill.note().len()..bill.note().len();
-                } else { return; }
-            } else {
-                let note = bill.note();
-                let start = self.note_selection.start.min(note.len());
-                let end = self.note_selection.end.min(note.len());
-                if start <= end && note.is_char_boundary(start) && note.is_char_boundary(end) {
-                    let formatted = crate::note::apply_command_on_range(note, start..end, command);
-                    if crate::note::note_char_len(&formatted) <= crate::note::NOTE_MAX_CHARS && formatted != note {
-                        let cursor = formatted.len() - (note.len() - end);
-                        bill.set_note(formatted);
-                        self.note_selection = cursor..cursor;
-                    } else { return; }
-                } else { return; }
-            }
-            self.note_row = None;
-            self.note_preferred_x = None;
-            self.note_selection_reversed = false;
-            self.note_marked = None;
-            self.note_reveal = true;
-        }
+    pub fn apply_note_command(
+        &mut self,
+        command: NoteCommand,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ensure_selected_bill();
+        self.note.update(cx, |rte, cx| rte.apply_command(command, cx));
+        self.flush_note_to_bill(cx);
         cx.notify();
     }
 
     pub fn set_note_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
-        self.note_row = None;
-        self.note_preferred_x = None;
         let id = self.ensure_selected_bill();
         if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
             bill.set_note(text);
+            bill.set_note_decorations(NoteDecorations::default());
         }
+        self.note_reload = true;
         cx.notify();
+    }
+
+    fn load_note_into_rte(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.selected_bill().map(|b| b.id().raw()).unwrap_or(0);
+        let (text, decorations) = self
+            .selected_bill()
+            .map(|b| (b.note().to_string(), b.note_decorations().clone()))
+            .unwrap_or_default();
+        self.note.update(cx, |rte, cx| {
+            rte.set_instance_id(id, cx);
+            rte.load(text, decorations, window, cx);
+        });
+    }
+
+    pub fn load_selected_into_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.load_note_into_rte(window, cx);
     }
 }
 
@@ -304,7 +319,16 @@ fn bill_image(id: u64, path: &str) -> impl IntoElement {
 }
 
 impl Render for BillView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.note_reload {
+            self.note_reload = false;
+            self.load_note_into_rte(window, cx);
+        } else {
+            self.flush_note_to_bill(cx);
+            if let Some(id) = self.selected_bill().map(|b| b.id().raw()) {
+                self.note.update(cx, |rte, cx| rte.set_instance_id(id, cx));
+            }
+        }
         let slides: Vec<(u64, String)> = self
             .workspace
             .current_session()
@@ -320,14 +344,6 @@ impl Render for BillView {
         let selected = self
             .selected_bill()
             .and_then(|bill| bill.path().map(|path| (bill.id().raw(), path.to_string())));
-        let note_bill_id = self
-            .selected_bill()
-            .map(|bill| bill.id().raw())
-            .unwrap_or(0);
-        let note_markdown = self
-            .selected_bill()
-            .map(|bill| SharedString::from(bill.note().to_string()))
-            .unwrap_or_else(|| SharedString::from(""));
         let this = cx.weak_entity();
 
         v_flex()
@@ -353,26 +369,25 @@ impl Render for BillView {
                             }),
                     )
                     .child(
-                        div()
-                            .id("ocr-attachment")
-                            .test_support()
-                            .child(
-                                Attachment::new()
-                                    .id("ocr-attachment-card")
-                                    .media(AttachmentMedia::new().child(Icon::new(IconName::Plus.solid())))
-                                    .content(
-                                        AttachmentContent::new()
-                                            .title(AttachmentTitle::new("Thêm ảnh")),
-                                    )
-                                    .on_click({
-                                        let this = this.clone();
-                                        move |_, _, cx| {
-                                            let _ = this.update(cx, |view, cx| {
-                                                view.prompt_open_images(cx);
-                                            });
-                                        }
-                                    }),
-                            ),
+                        div().id("ocr-attachment").test_support().child(
+                            Attachment::new()
+                                .id("ocr-attachment-card")
+                                .media(
+                                    AttachmentMedia::new()
+                                        .child(Icon::new(IconName::Plus.solid())),
+                                )
+                                .content(
+                                    AttachmentContent::new().title(AttachmentTitle::new("Thêm ảnh")),
+                                )
+                                .on_click({
+                                    let this = this.clone();
+                                    move |_, _, cx| {
+                                        let _ = this.update(cx, |view, cx| {
+                                            view.prompt_open_images(cx);
+                                        });
+                                    }
+                                }),
+                        ),
                     ),
             )
             .child(
@@ -426,18 +441,6 @@ impl Render for BillView {
                         .child(ShimmerText::new("Đang OCR…").id("ocr-shimmer-text")),
                 )
             })
-            .child(NoteEditorProps {
-                bill_id: note_bill_id,
-                markdown: note_markdown,
-                on_command: Box::new({
-                    let this = this.clone();
-                    move |command, cx| {
-                        let _ = this.update(cx, |view, cx| {
-                            view.apply_note_command(command, cx);
-                        });
-                    }
-                }),
-                input: cx.entity(),
-            })
+            .child(self.note.clone())
     }
 }

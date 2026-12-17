@@ -19,7 +19,7 @@ Nguồn: câu trả lời thiết kế (2026-12-15). Quy tắc code: `CLAUDE.md`
 | Lưu trữ | Local, SQLite. Chưa thiết kế hệ thống cloud dữ liệu; **chừa chỗ** cho kế hoạch sau |
 | Nền tảng | Windows và macOS. **Hiện tập trung Windows** |
 | Ngôn ngữ UI | Tiếng Việt. Có hỗ trợ i18n **sau này** |
-| Ghi chú | Từng bill/ảnh; **RTE tự viết**; **tối đa 1000 ký tự**; **lưu Markdown**; lệnh §4.1; màn **lịch sử không hiện** |
+| Ghi chú | Từng bill/ảnh; **GPUI Kit Editor** + decorations; **tối đa 1000 ký tự**; Text (không Markdown); lệnh §4.1; màn **lịch sử không hiện** |
 
 Không có: chat (`Message`, `Bubble`, `MessageScroller`, `Marker`), dashboard (`Chart`, `GridLayout`). Ghi chú không phải luồng chat.
 
@@ -101,42 +101,35 @@ Cả ba cách:
 - Ưu tiên hiển thị **preview kết quả**.
 - Kết quả là **bảng biểu**, **edit được**.
 - Ảnh input hiển thị cùng trang OCR.
-- Mỗi bill/ảnh **có ghi chú**, soạn bằng **RTE view tự viết** (xem §4.1).
+- Mỗi bill/ảnh **có ghi chú**, soạn bằng **một GPUI Kit Editor** (xem §4.1). Không còn vùng nhập Markdown thô và không còn preview `TextView`.
 
-### 4.1 Ghi chú — RTE view (tự viết)
+### 4.1 Ghi chú — Editor + decorations
 
-- View **của ứng dụng**, không dùng `Editor` (source-code) hay một RTE có sẵn trong catalog.
-- **Tối đa 1000 ký tự.** Không nhận thêm khi đã đủ 1000.
+- Một **Editor** catalog. Chrome mặc định **tắt** (số dòng, folding, syntax highlighting; gutter/overview ruler tắt trong phạm vi API cho phép).
+- Nội dung: **Text** + **decorations**. Không lưu/preview Markdown. Schema lưu file/DB: **chưa chỉ định**; UI/mock giữ Text và decorations **trên bill in-memory**.
+- **Tối đa 1000 ký tự.** Không nhận thêm khi đã đủ 1000. Hiện **Label** `n/1000`.
 - Chỉ trên **màn OCR**. Lịch sử không hiện note.
 
-Cấu tạo từ component GPUI Kit (chrome). **Lệnh định dạng đã chọn** (không thêm lệnh khác):
+**Lệnh định dạng đã chọn** (không thêm lệnh khác). Trích dẫn, việc cần làm, đường kẻ: **không dùng**.
 
-| Lệnh | Markdown |
+| Lệnh | Hành vi |
 | --- | --- |
-| Đậm | `**text**` |
-| Nghiêng | `*text*` |
-| Tiêu đề | `#` … `######`; **nút mặc định H1** (`#`) |
-| Trích dẫn | `> …` |
-| Danh sách dấu đầu dòng | `- mục` |
-| Danh sách đánh số | `1. mục` |
-| Liên kết | `[nhãn](URL)` |
-| Gạch ngang chữ | `~~text~~` |
-| Việc cần làm | `- [ ]` / `- [x]` |
-| Thụt list | indent trước `-` / `1.` |
-| Đường kẻ | `---` |
-| Xóa định dạng | gỡ markup Markdown khỏi vùng chọn |
+| Đậm, nghiêng, gạch ngang | Text style theo **range** đã bôi; **toggle**. Không bôi: style dính cho **ký tự gõ sau đó** (tự hiện thực trên Editor). |
+| Hyperlink | Tạm thời toggle text style theo range giống đậm/nghiêng. Không bôi: **không làm gì**. |
+| Tiêu đề H1–H6 | Text style **cả dòng**; một dòng một cấp; bấm cấp khác **đổi cấp**. Cỡ chữ theo tỉ lệ Markdown `TextView`: H1 1.8×, H2 4/3×, H3 17/15×, H4 1×, H5 14/15×, H6 13/15× body. Cơ chế API: chọn trong Editor/GPUI Kit. Nút mặc định **H1**. |
+| Danh sách dấu đầu dòng | Cả dòng; **toggle**; prefix **decoration/icon** `•` (không chèn text). |
+| Danh sách đánh số | Cả dòng; **toggle**; prefix decoration `1.` `2.` `3.` theo **khối dòng list số liên tiếp**. |
+| Thụt list | Cả dòng; **toggle**; prefix decoration dạng tab (không chèn text). |
+| Xóa định dạng | Gỡ **mọi decoration** trên range, gồm prefix list; về plain text. |
 
 Không dùng: mã nội dòng, khối mã, gạch chân, căn lề, ảnh, bảng, embed.
 
 | Vai trò trong view | Component |
 | --- | --- |
-| Nút lệnh trên thanh soạn | **Button**, **Icon**, **Toggle**, **Tooltip** |
-| Nhóm lệnh | **DropdownButton**, **Menu** |
-| Vùng cuộn nội dung | **Scrollable** |
+| Vùng soạn | **Editor** |
+| Nút lệnh | **IconButton** / **Toggle**, **Icon**, **Tooltip** |
+| Nhóm heading | **DropdownButton**, **Menu** |
 | Đếm ký tự `n/1000` | **Label** |
-| Render rich text đã có | **TextView** (Markdown/HTML) |
-
-Bề mặt nhập (buffer, keymap, hit-testing): code trong crate `bills`, không phải component catalog mới. **Lưu Markdown** (để render sau, gồm **TextView**).
 
 Thành phần catalog phù hợp đã chọn / đã nêu: **Carousel**, **Image**, **Scrollable**, **Shimmer**, **Stepper**, **Attachment**, **Resizable** (tách ảnh / preview nếu tách panel). Bảng edit: catalog có **Table** / **DataTable** — **cột, schema, cách edit ô: chưa chỉ định**.
 
@@ -219,10 +212,9 @@ Timeout Alert: **số giây chưa chỉ định**.
 | Table, DataTable | Bảng kết quả / layout details |
 | Label | Nhãn |
 | Input | Tìm theo tên (lịch sử, palette) |
-| Button, Icon, Toggle, Tooltip, DropdownButton, Menu | Chrome RTE ghi chú |
+| Button, Icon, Toggle, Tooltip, DropdownButton, Menu, IconButton | Chrome ghi chú |
 | Label | Đếm ký tự ghi chú `n/1000` |
-| TextView | Render rich text ghi chú |
-| Scrollable | Vùng soạn ghi chú (cùng panel OCR) |
+| Editor | Vùng soạn ghi chú (Text + decorations; chrome catalog tắt) |
 
 ### Không dùng (đã loại hoặc ngoài phạm vi đã nói)
 
@@ -234,8 +226,7 @@ Timeout Alert: **số giây chưa chỉ định**.
 | Chart, Plot, GridLayout | Không dashboard |
 | Form | Chưa có chỗ dùng được chỉ định |
 | Questionnaire | Không |
-| Editor (source-code) | Catalog: highlighting/gutter/folding — **không** phải Rich Text Editor đã chỉ định |
-| Rating, OtpInput, ColorPicker, Speech, Editor, Diff, Calendar (trừ nếu DatePicker được chỉ định sau) | Không được nêu |
+| Rating, OtpInput, ColorPicker, Speech, Diff, Calendar (trừ nếu DatePicker được chỉ định sau) | Không được nêu |
 
 Còn lại trên catalog: **chỉ thêm khi có chỉ định mới**.
 
@@ -247,7 +238,7 @@ Còn lại trên catalog: **chỉ thêm khi có chỉ định mới**.
 - Chừa hướng cloud dữ liệu sau; **không thiết kế** cloud đó trong tài liệu này.
 - OCR **không** chạy local; gọi **OpenAI-compatible API**.
 - Kết quả chốt của session/bill dùng lại ở lịch sử.
-- Ghi chú gắn với **từng bill/ảnh**, lưu local SQLite dạng **Markdown**, **tối đa 1000 ký tự**.
+- Ghi chú gắn với **từng bill/ảnh**, **tối đa 1000 ký tự**. UI: Text + decorations in-memory. **Cách lưu SQLite/file: chưa chỉ định.**
 - **Bảng SQLite, migration, retention, tên session: chưa chỉ định.**
 
 ---
@@ -264,10 +255,11 @@ Còn lại trên catalog: **chỉ thêm khi có chỉ định mới**.
 ## 11. Crate (khớp repo hiện tại)
 
 ```text
-crates/app      → một cửa sổ, Root, TitleBar, compose màn
-crates/bills    → session, bill, lịch sử, Carousel, preview, RTE ghi chú, xuất Excel
-crates/ocr      → job OCR cloud, hủy job, trạng thái (không UI trừ khi thêm view)
-crates/shared   → contract dùng chung nhiều crate
+crates/app         → một cửa sổ, Root, TitleBar, compose màn
+crates/bills       → session, bill, lịch sử, Carousel, preview, ghi chú Editor, xuất Excel
+crates/components  → IconButton, RTE (Editor + decorations + toolbar)
+crates/ocr         → job OCR cloud, hủy job, trạng thái (không UI trừ khi thêm view)
+crates/shared      → contract dùng chung nhiều crate
 ```
 
 Settings full-page: compose từ `app` hoặc capability riêng **khi** có đủ mục cài đặt được chỉ định; chưa tách crate settings.
@@ -287,7 +279,7 @@ Không triển khai các mục này cho đến khi có chỉ định:
 7. Cấu hình OpenAI-compatible API trên UI (endpoint, model, khóa, …)
 8. Tiêu chí **filter/sort** ngoài tìm theo tên
 9. Timeout **Alert** (giây)
-10. Schema SQLite, cách đặt tên session, vòng đời file ảnh
+10. Schema SQLite, cách đặt tên session, vòng đời file ảnh, **cách lưu ghi chú Text + decorations**
 11. Cách decode/convert **HEIC**
 12. Hành vi kéo-thả khi file không hợp lệ (ngoài Alert/Notification chung)
 13. Bố trí nút Xuất Excel trên từng trang
@@ -309,4 +301,4 @@ Không triển khai các mục này cho đến khi có chỉ định:
 | Kết quả đã chốt | Bản OCR cuối cùng lưu, mở lại từ lịch sử |
 | Preview | Bảng kết quả trên màn OCR, sửa được |
 | Full-page settings | Thay nội dung cửa sổ, không window mới |
-| Ghi chú | RTE tự viết; tối đa 1000 ký tự; lưu Markdown; lệnh: đậm, nghiêng, tiêu đề, trích dẫn, list (gạch/số), liên kết, gạch ngang, việc cần làm, thụt list, đường kẻ, xóa định dạng; chỉ soạn trên màn OCR; lịch sử không hiện |
+| Ghi chú | Một Editor catalog + decorations; tối đa 1000 ký tự; Text không Markdown; lệnh §4.1; chỉ soạn trên màn OCR; lịch sử không hiện |

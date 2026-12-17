@@ -8,6 +8,13 @@ Trạng thái: `todo` | `blocked` | `done`
 
 ---
 
+## Component dùng chung
+
+| ID | Task | Trạng thái | Ghi chú |
+| --- | --- | --- | --- |
+| ICON-1 | IconButton và các nút lệnh RTE dùng icon | done | `crates/components`, `crates/bills` |
+| RTE-1 | Tách Editor + decorations + toolbar thành RTE reusable | done | `crates/components`; cap ký tự optional, mặc định tắt; bills bật 1000 |
+
 ## A. Nền tảng cửa sổ (`crates/app`)
 
 | ID | Task | Trạng thái | Ghi chú |
@@ -83,12 +90,12 @@ Trạng thái: `todo` | `blocked` | `done`
 
 | ID | Task | Trạng thái | Ghi chú |
 | --- | --- | --- | --- |
-| F1 | RTE **tự viết**; không `Editor` catalog | done | Chrome: Button, Icon, Toggle, Tooltip, DropdownButton, Menu, Scrollable, Label, TextView |
-| F2 | Gắn ghi chú **từng bill/ảnh** | done | |
+| F1 | Một **Editor** catalog + decorations; không Markdown/`TextView` preview | todo | Thay editor tự viết; chrome catalog tắt |
+| F2 | Gắn ghi chú **từng bill/ảnh** | done | Text + decorations in-memory |
 | F3 | **Tối đa 1000 ký tự**; không nhận thêm khi đủ | done | Label `n/1000` |
-| F4 | **Lưu Markdown** (SQLite) | todo | Render: **TextView**; không wave UI |
-| F5 | Lệnh: đậm `** **`, nghiêng `* *`, tiêu đề (`#`…`######`, **nút mặc định H1**), trích dẫn `>`, list `-`, list `1.`, liên kết `[nhãn](URL)`, gạch ngang `~~`, việc cần làm `- [ ]`/`- [x]`, thụt list, đường kẻ `---`, xóa định dạng | done | Không: mã nội dòng, khối mã, gạch chân, căn lề, ảnh, bảng, embed |
-| F6 | Lịch sử **không hiện** ghi chú | done | |
+| F4 | Lưu ghi chú (SQLite/file) | blocked | Schema: §12 mục 10 |
+| F5 | Lệnh §4.1 (decorations; bỏ trích dẫn, todo, đường kẻ) | todo | Cùng F1 |
+| F6 | Lịch sử **không hiện** ghi chú | done | | |
 
 ---
 
@@ -147,7 +154,7 @@ Trạng thái: `todo` | `blocked` | `done`
 | --- | --- | --- | --- |
 | K1 | Lưu **SQLite** local | blocked | Schema, migration, retention, vòng đời file ảnh: §12 mục 10 |
 | K2 | Lưu kết quả OCR **đã chốt** theo session/bill | blocked | Phụ thuộc K1, I4 |
-| K3 | Lưu ghi chú Markdown theo bill, ≤1000 ký tự | blocked | Phụ thuộc K1; logic F3–F4 |
+| K3 | Lưu ghi chú theo bill, ≤1000 ký tự | blocked | Phụ thuộc K1; schema Text + decorations: §12 mục 10 |
 | K4 | Chừa chỗ cloud dữ liệu | blocked | Không thiết kế: §12 mục 17 |
 
 ---
@@ -169,7 +176,7 @@ Trạng thái: `todo` | `blocked` | `done`
 | M2 | Không dashboard: Chart, Plot, GridLayout | done |
 | M3 | Không Form trên OCR/lịch sử khi chưa có field list | done |
 | M4 | Không Questionnaire | done |
-| M5 | Không Editor source-code cho ghi chú | done |
+| M5 | Ghi chú dùng Editor catalog theo §4.1 | done | Đã hủy ràng buộc cũ “không Editor” |
 
 ---
 

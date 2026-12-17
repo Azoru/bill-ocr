@@ -20,13 +20,16 @@ Cargo workspace. Binary lives in `crates/app`; features are crates. Do not reviv
 
 ```text
 crates/
-├── app/        # Window bootstrap only. Compose features. No domain logic.
-├── bills/      # Bill workspace: model, commands, views. Public boundary: lib.rs
-├── ocr/        # OCR jobs and results. No UI unless a view is added here.
-└── shared/     # Only stable contracts used by more than one crate (e.g. recent_items)
+├── app/         # Window bootstrap only. Compose features. No domain logic.
+├── bills/       # Bill workspace: model, commands, views. Public boundary: lib.rs
+├── components/  # Reusable UI (IconButton, RTE). No bill/OCR domain.
+├── ocr/         # OCR jobs and results. No UI unless a view is added here.
+└── shared/      # Only stable contracts used by more than one crate (e.g. recent_items)
 ```
 
-Dependencies: `app` → `bills` → `ocr` / `shared`. Keep the graph acyclic. Features may depend on `gpui-kit`. `shared` must not depend on features or on GPUI unless a contract truly needs it.
+Dependencies: `app` → `bills` → `ocr` / `shared` / `components`. Keep the graph acyclic. Features may depend on `gpui-kit`. `shared` must not depend on features or on GPUI unless a contract truly needs it. `components` must not depend on `bills`, `ocr`, or `app`.
+
+**New UI components:** always ask the user whether the type lives in `crates/components` or outside it (feature crate / new crate). Do not choose the location silently.
 
 - Organize by **capability**, not by role folders (`models/`, `views/`, `modals/` across the repo).
 - Keep a capability as modules until a crate boundary has a concrete benefit (lifecycle, ownership, independent API).
@@ -54,8 +57,8 @@ Current bootstrap (`crates/app/src/main.rs`): `application().with_assets(...).ru
 
 The coordinator and all agents must read and follow the relevant official Guides when changing these existing uses, and review and test the work against them. If a Guide conflicts with the project rules or design, or is unavailable, report the concrete conflict or unavailable source and do not invent guidance. The [component catalog](https://gpui-kit.com/component/) is separate component documentation, not a replacement for the Guides.
 
-- [RenderOnce](https://gpui-kit.com/docs/render-once/) — value-like component composition, including the note editor's buttons and text view.
-- [Entity](https://gpui-kit.com/docs/entity/) and [Event](https://gpui-kit.com/docs/event/) — retained input and carousel state and their subscriptions in the bill and history views.
+- [RenderOnce](https://gpui-kit.com/docs/render-once/) — value-like component composition, including the note toolbar.
+- [Entity](https://gpui-kit.com/docs/entity/) and [Event](https://gpui-kit.com/docs/event/) — retained Editor, input and carousel state and their subscriptions in the bill and history views.
 - [Focus](https://gpui-kit.com/docs/focus/) — keyboard focus for the history input and note editor, and Root's focus handling.
 - [Icons & Assets](https://gpui-kit.com/docs/assets/) — `Icon` / `IconName` in the bill and note views and asset registration in the app.
 - [Testing](https://gpui-kit.com/docs/test/) — component interaction and native snapshots; apply the project-specific testing rules below.
