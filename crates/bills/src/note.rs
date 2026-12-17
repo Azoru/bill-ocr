@@ -78,7 +78,8 @@ pub fn apply_command(note: &str, command: NoteCommand) -> String {
     } else {
         0..note.len()
     };
-    clamp_note(&apply_command_on_range(note, selection, command))
+    let result = apply_command_on_range(note, selection, command);
+    if note_char_len(&result) <= NOTE_MAX_CHARS { result } else { note.to_owned() }
 }
 
 pub fn apply_command_on_range(
@@ -100,7 +101,7 @@ pub fn apply_command_on_range(
         NoteCommand::OrderedList => prefix_block(selected, "1. "),
         NoteCommand::Todo => prefix_todo(selected),
         NoteCommand::IndentList => indent_list(selected),
-        NoteCommand::HorizontalRule => insert_rule(selected),
+        NoteCommand::HorizontalRule => insert_rule(before, selected, after),
         NoteCommand::ClearFormatting => clear_formatting(selected),
     };
     let mut out = String::new();
@@ -129,14 +130,21 @@ fn prefix_block(selected: &str, marker: &str) -> String {
     if selected.is_empty() {
         return format!("{marker}mục");
     }
-    selected
-        .lines()
-        .map(|line| {
-            let stripped = strip_heading_and_quote(line);
-            format!("{marker}{stripped}")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    transform_lines(selected, |line| format!("{marker}{}", strip_heading_and_quote(line)))
+}
+
+fn transform_lines(text: &str, mut transform: impl FnMut(&str) -> String) -> String {
+    let mut result = String::new();
+    for line in text.split_inclusive('\n') {
+        let (body, newline) = if let Some(body) = line.strip_suffix("\r\n") {
+            (body, "\r\n")
+        } else {
+            line.strip_suffix('\n').map_or((line, ""), |body| (body, "\n"))
+        };
+        result.push_str(&transform(body));
+        result.push_str(newline);
+    }
+    result
 }
 
 fn strip_heading_and_quote(line: &str) -> &str {
@@ -156,9 +164,7 @@ fn prefix_todo(selected: &str) -> String {
     if selected.is_empty() {
         return "- [ ] mục".into();
     }
-    selected
-        .lines()
-        .map(|line| {
+    transform_lines(selected, |line| {
             let t = line.trim_start();
             if t.starts_with("- [ ]") {
                 t.replacen("- [ ]", "- [x]", 1)
@@ -168,25 +174,19 @@ fn prefix_todo(selected: &str) -> String {
                 format!("- [ ] {t}")
             }
         })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn indent_list(selected: &str) -> String {
     if selected.is_empty() {
         return "  - mục".into();
     }
-    selected
-        .lines()
-        .map(|line| {
+    transform_lines(selected, |line| {
             if line.trim_start().starts_with("- ") || looks_ordered(line.trim_start()) {
                 format!("  {line}")
             } else {
                 format!("  - {line}")
             }
         })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn looks_ordered(line: &str) -> bool {
@@ -194,20 +194,22 @@ fn looks_ordered(line: &str) -> bool {
     matches!(chars.next(), Some('0'..='9')) && line.contains(". ")
 }
 
-fn insert_rule(selected: &str) -> String {
-    if selected.is_empty() {
-        "---".into()
-    } else {
-        format!("{selected}\n---")
+fn insert_rule(before: &str, selected: &str, after: &str) -> String {
+    let mut result = selected.to_string();
+    if !before.is_empty() || !selected.is_empty() {
+        if !selected.ends_with('\n') && !(selected.is_empty() && before.ends_with('\n')) {
+            result.push('\n');
+        }
     }
+    result.push_str("---");
+    if !after.is_empty() && !after.starts_with('\n') && !after.starts_with("\r\n") {
+        result.push('\n');
+    }
+    result
 }
 
 fn clear_formatting(selected: &str) -> String {
-    selected
-        .lines()
-        .map(strip_line_markup)
-        .collect::<Vec<_>>()
-        .join("\n")
+    transform_lines(selected, strip_line_markup)
         .replace("**", "")
         .replace("~~", "")
         .replace('*', "")
@@ -258,6 +260,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn block_commands_preserve_selected_newline() {
+        for (command, expected) in [
+            (NoteCommand::Heading(1), "# abc\ndef"),
+            (NoteCommand::Quote, "> abc\ndef"),
+            (NoteCommand::BulletList, "- abc\ndef"),
+            (NoteCommand::OrderedList, "1. abc\ndef"),
+            (NoteCommand::Todo, "- [ ] abc\ndef"),
+            (NoteCommand::IndentList, "  - abc\ndef"),
+            (NoteCommand::ClearFormatting, "abc\ndef"),
+        ] {
+            assert_eq!(apply_command_on_range("abc\ndef", 0..4, command), expected, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn crlf_block_formatting_preserves_line_endings() {
+        assert_eq!(apply_command("---\r\n[label](URL)\r\n", NoteCommand::ClearFormatting), "\r\nlabel\r\n");
+        assert_eq!(apply_command("abc\r\ndef\r\n", NoteCommand::Heading(1)), "# abc\r\n# def\r\n");
+    }
+
+    #[test]
+    fn horizontal_rule_is_separate_from_suffix() {
+        for (text, range, expected) in [
+            ("abc\ndef", 0..4, "abc\n---\ndef"),
+            ("abcdef", 0..3, "abc\n---\ndef"),
+            ("abc", 0..3, "abc\n---"),
+            ("abc\n", 0..4, "abc\n---"),
+        ] {
+            assert_eq!(apply_command_on_range(text, range, NoteCommand::HorizontalRule), expected);
+        }
+    }
+
+    #[test]
     fn default_heading_is_h1() {
         assert_eq!(NoteCommand::default_heading(), NoteCommand::Heading(1));
         assert_eq!(apply_command("hello", NoteCommand::Heading(1)), "# hello");
@@ -301,9 +336,10 @@ mod tests {
     }
 
     #[test]
-    fn formatting_result_is_clamped() {
-        let body: String = "n".repeat(998);
-        let out = apply_command(&body, NoteCommand::Bold);
-        assert_eq!(note_char_len(&out), 1000);
+    fn oversized_formatting_preserves_original() {
+        let body = "n".repeat(998);
+        assert_eq!(apply_command(&body, NoteCommand::Bold), body);
+        let fits = "n".repeat(996);
+        assert_eq!(note_char_len(&apply_command(&fits, NoteCommand::Bold)), 1000);
     }
 }

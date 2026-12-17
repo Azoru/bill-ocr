@@ -105,16 +105,19 @@ fn search_by_name_hides_other_sessions(cx: &mut TestAppContext) {
     cx.simulate_window_resize(handle, size(px(1000.), px(800.)));
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |history, cx| {
-            history.set_search("phieu-kho", window, cx);
-        });
+        window.click("history-search", cx);
         window.render_frame(cx);
+        assert_eq!(window.find("history-search").focused(), Some(true));
+        window.input("phieu-kho", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("history-search").value(), Some("phieu-kho"));
         assert!(window.find(("history-session", 2u64)).visible());
         assert!(window.try_find(("history-session", 1u64)).is_none());
         assert!(window.try_find(("history-session", 3u64)).is_none());
     })
     .unwrap();
     view.read_with(cx, |history, cx| {
+        assert_eq!(history.search_query(cx), "phieu-kho");
         assert_eq!(history.visible_sessions(cx).len(), 1);
         assert_eq!(history.visible_sessions(cx)[0].raw(), 2);
     });

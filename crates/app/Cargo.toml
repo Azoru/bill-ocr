@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 gpui-kit.workspace = true
 bills.workspace = true
+app_assets.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

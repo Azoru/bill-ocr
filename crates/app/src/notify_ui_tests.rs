@@ -83,6 +83,7 @@ fn background_window_shows_fail_notification_on_mock_ocr(cx: &mut TestAppContext
     start_loading_bill(&view, cx);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
+        assert!(window_is_background(window), "expected an inactive window");
         view.update(cx, |shell, cx| {
             shell.finish_mock_ocr_failed(window, cx);
         });
@@ -105,18 +106,16 @@ fn background_window_shows_fail_notification_on_mock_ocr(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+#[ignore = "test platform may ignore window activation; requires a platform with real activation"]
 fn focused_window_skips_notification_j1_blocked(cx: &mut TestAppContext) {
     let (handle, _) = open_shell(cx);
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
-        if window_is_background(window) {
-            // Platform test window may ignore activate; helper still proves Root can host.
-            push_ocr_notification(window, cx, OcrNotifyKind::Success);
-            window.render_frame(cx);
-            assert!(window.find("notification").visible());
-            return;
-        }
+        assert!(
+            !window_is_background(window),
+            "window activation unsupported; focused behavior was not tested"
+        );
         notify_ocr_if_background(window, cx, OcrNotifyKind::Success);
         window.render_frame(cx);
         assert!(window.try_find("notification").is_none());

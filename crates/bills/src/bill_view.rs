@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
+use app_assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{
-    Icon, IconName,
+    Icon,
     attachment::{Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle},
     button::{Button, ButtonVariants},
     carousel::{
@@ -28,10 +29,23 @@ pub struct BillView {
     selected_bill_id: Option<BillId>,
     carousel: Entity<CarouselState>,
     _carousel_sub: Subscription,
+    pub(crate) note_focus: FocusHandle,
+    pub(crate) note_selection: std::ops::Range<usize>,
+    pub(crate) note_selection_reversed: bool,
+    pub(crate) note_dragging: bool,
+    pub(crate) note_drag_position: Option<Point<Pixels>>,
+    pub(crate) note_drag_task: Option<Task<()>>,
+    pub(crate) note_marked: Option<std::ops::Range<usize>>,
+    pub(crate) note_layout: std::rc::Rc<std::cell::RefCell<Option<TextLayout>>>,
+    pub(crate) note_scroll: ScrollHandle,
+    pub(crate) note_reveal: bool,
+    pub(crate) note_row: Option<usize>,
+    pub(crate) note_preferred_x: Option<Pixels>,
 }
 
 impl BillView {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        crate::note_editor::bind_note_keys(cx);
         let carousel = cx.new(|_| CarouselState::new(0));
         let _carousel_sub = cx.subscribe(&carousel, |this, _, event: &CarouselEvent, cx| {
             let CarouselEvent::Change(index) = event;
@@ -42,6 +56,18 @@ impl BillView {
             selected_bill_id: None,
             carousel,
             _carousel_sub,
+            note_focus: cx.focus_handle(),
+            note_selection: 0..0,
+            note_selection_reversed: false,
+            note_dragging: false,
+            note_drag_position: None,
+            note_drag_task: None,
+            note_marked: None,
+            note_layout: Default::default(),
+            note_scroll: ScrollHandle::new(),
+            note_reveal: false,
+            note_row: None,
+            note_preferred_x: None,
         }
     }
 
@@ -71,6 +97,16 @@ impl BillView {
                 self.selected_bill_id = Some(id);
             }
         }
+        self.note_selection = 0..0;
+        self.note_selection_reversed = false;
+        self.note_dragging = false;
+        self.note_drag_position = None;
+        self.note_drag_task = None;
+        self.note_marked = None;
+        self.note_reveal = false;
+        self.note_row = None;
+        self.note_preferred_x = None;
+        self.note_scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
         self.sync_carousel(cx);
         cx.notify();
     }
@@ -140,6 +176,16 @@ impl BillView {
             .bills()
             .get(index)
             .map(Bill::id);
+        self.note_selection = 0..0;
+        self.note_selection_reversed = false;
+        self.note_dragging = false;
+        self.note_drag_position = None;
+        self.note_drag_task = None;
+        self.note_marked = None;
+        self.note_reveal = false;
+        self.note_row = None;
+        self.note_preferred_x = None;
+        self.note_scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
         cx.notify();
     }
 
@@ -194,12 +240,38 @@ impl BillView {
     pub fn apply_note_command(&mut self, command: NoteCommand, cx: &mut Context<Self>) {
         let id = self.ensure_selected_bill();
         if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
-            bill.apply_note_command(command);
+            if self.note_selection.is_empty() {
+                let note = bill.note();
+                let formatted = crate::note::apply_command_on_range(note, 0..note.len(), command);
+                if crate::note::note_char_len(&formatted) <= crate::note::NOTE_MAX_CHARS && formatted != note {
+                    bill.set_note(formatted);
+                    self.note_selection = bill.note().len()..bill.note().len();
+                } else { return; }
+            } else {
+                let note = bill.note();
+                let start = self.note_selection.start.min(note.len());
+                let end = self.note_selection.end.min(note.len());
+                if start <= end && note.is_char_boundary(start) && note.is_char_boundary(end) {
+                    let formatted = crate::note::apply_command_on_range(note, start..end, command);
+                    if crate::note::note_char_len(&formatted) <= crate::note::NOTE_MAX_CHARS && formatted != note {
+                        let cursor = formatted.len() - (note.len() - end);
+                        bill.set_note(formatted);
+                        self.note_selection = cursor..cursor;
+                    } else { return; }
+                } else { return; }
+            }
+            self.note_row = None;
+            self.note_preferred_x = None;
+            self.note_selection_reversed = false;
+            self.note_marked = None;
+            self.note_reveal = true;
         }
         cx.notify();
     }
 
     pub fn set_note_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.note_row = None;
+        self.note_preferred_x = None;
         let id = self.ensure_selected_bill();
         if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
             bill.set_note(text);
@@ -232,20 +304,16 @@ impl Render for BillView {
             .current_session()
             .bills()
             .iter()
-            .filter_map(|bill| {
-                bill.path()
-                    .map(|path| (bill.id().raw(), path.to_string()))
-            })
+            .filter_map(|bill| bill.path().map(|path| (bill.id().raw(), path.to_string())))
             .collect();
         let show_carousel = session_shows_carousel(slides.len());
         let loading = self
             .selected_bill()
             .map(|bill| bill.ocr().is_loading())
             .unwrap_or(false);
-        let selected = self.selected_bill().and_then(|bill| {
-            bill.path()
-                .map(|path| (bill.id().raw(), path.to_string()))
-        });
+        let selected = self
+            .selected_bill()
+            .and_then(|bill| bill.path().map(|path| (bill.id().raw(), path.to_string())));
         let note_bill_id = self
             .selected_bill()
             .map(|bill| bill.id().raw())
@@ -282,20 +350,10 @@ impl Render for BillView {
                         div()
                             .id("ocr-attachment")
                             .test_support()
-                            .on_click({
-                                let this = this.clone();
-                                move |_, _, cx| {
-                                    let _ = this.update(cx, |view, cx| {
-                                        view.prompt_open_images(cx);
-                                    });
-                                }
-                            })
                             .child(
                                 Attachment::new()
                                     .id("ocr-attachment-card")
-                                    .media(
-                                        AttachmentMedia::new().child(Icon::new(IconName::Plus)),
-                                    )
+                                    .media(AttachmentMedia::new().child(Icon::new(IconName::Plus.solid())))
                                     .content(
                                         AttachmentContent::new()
                                             .title(AttachmentTitle::new("Thêm ảnh")),
@@ -322,16 +380,11 @@ impl Render for BillView {
                     .map(|el| {
                         let el = if show_carousel {
                             el.child(
-                                div()
-                                    .id("ocr-carousel")
-                                    .test_support()
-                                    .w_full()
-                                    .child(
-                                Carousel::new("ocr-carousel-root", &self.carousel)
-                                    .accessibility_label("Hóa đơn trong phiên")
-                                    .w_full()
-                                    .child(
-                                        CarouselContent::new(&self.carousel).children(
+                                div().id("ocr-carousel").test_support().w_full().child(
+                                    Carousel::new("ocr-carousel-root", &self.carousel)
+                                        .accessibility_label("Hóa đơn trong phiên")
+                                        .w_full()
+                                        .child(CarouselContent::new(&self.carousel).children(
                                             slides.iter().enumerate().map(|(index, (id, path))| {
                                                 let name = std::path::Path::new(path)
                                                     .file_name()
@@ -344,11 +397,10 @@ impl Render for BillView {
                                                 )
                                                 .child(Label::new(name.to_string()))
                                             }),
-                                        ),
-                                    )
-                                    .child(CarouselPrevious::new(&self.carousel))
-                                    .child(CarouselNext::new(&self.carousel)),
-                                    ),
+                                        ))
+                                        .child(CarouselPrevious::new(&self.carousel))
+                                        .child(CarouselNext::new(&self.carousel)),
+                                ),
                             )
                         } else {
                             el
@@ -379,14 +431,7 @@ impl Render for BillView {
                         });
                     }
                 }),
-                on_insert: Box::new({
-                    let this = this.clone();
-                    move |chunk, cx| {
-                        let _ = this.update(cx, |view, cx| {
-                            view.insert_note_text(chunk, cx);
-                        });
-                    }
-                }),
+                input: cx.entity(),
             })
     }
 }

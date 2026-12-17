@@ -1,3 +1,4 @@
+use app_assets::IconName;
 use gpui_kit::component::{
     Sizable as _, Size, Theme, ThemeMode,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
@@ -154,7 +155,7 @@ pub fn appearance_settings(cx: &App) -> impl IntoElement {
         .with_size(density.size())
         .page(
             SettingPage::new("Giao diện")
-                .icon(gpui_kit::component::IconName::Settings)
+                .icon(IconName::Cog6Tooth.solid())
                 .default_open(true)
                 .resettable(false)
                 .group(
