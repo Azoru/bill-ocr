@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/app",
+    "crates/app", "crates/app_assets",
     "crates/bills",
+    "crates/heroicons-cli",
     "crates/ocr",
     "crates/shared",
 ]
@@ -13,6 +14,8 @@ edition = "2024"
 
 [workspace.dependencies]
 gpui-kit = "1.0.0"
+rust-embed = "8.14.0"
 bills = { path = "crates/bills" }
 ocr = { path = "crates/ocr" }
 shared = { path = "crates/shared" }
+app_assets = { path = "crates/app_assets" }

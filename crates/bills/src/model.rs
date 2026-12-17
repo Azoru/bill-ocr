@@ -247,6 +247,15 @@ mod tests {
     }
 
     #[test]
+    fn oversized_formatting_preserves_bill_note() {
+        let mut bill = Bill::new(BillId(1));
+        let original = format!("{}tail", "🦀".repeat(994));
+        bill.set_note(original.clone());
+        bill.apply_note_command(crate::note::NoteCommand::Bold);
+        assert_eq!(bill.note(), original);
+    }
+
+    #[test]
     fn iterate_bills() {
         let mut session = Session::new(SessionId(1));
         session.add_bill();

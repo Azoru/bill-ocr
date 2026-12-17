@@ -1,9 +1,10 @@
 use crate::appearance::{
     appearance, appearance_settings, apply_theme, ensure_appearance, ThemePreference,
 };
+use app_assets::IconName;
 use bills::{BillView, HistoryView};
 use gpui_kit::component::{
-    IconName, Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
+    Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
     button::{Button, ButtonVariants as _},
     h_flex, h_resizable,
     label::Label,
@@ -177,7 +178,7 @@ impl Render for AppShell {
                                     Button::new("app-settings")
                                         .ghost()
                                         .with_size(density_size)
-                                        .icon(IconName::Settings)
+                                        .icon(IconName::Cog6Tooth.solid())
                                         .tooltip("Cài đặt")
                                         .selected(screen == AppScreen::Settings)
                                         .on_click({
@@ -533,6 +534,24 @@ mod tests {
             let ocr = shell.ocr_view().read(cx);
             assert_eq!(ocr.workspace().current_session().len(), 1);
             assert!(ocr.selected_bill().unwrap().ocr().is_loading());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn attachment_center_click_prompts_only_once(cx: &mut TestAppContext) {
+        let (handle, view) = open_shell(cx);
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find("ocr-attachment").visible());
+            window.click("ocr-attachment", cx);
+        })
+        .unwrap();
+        assert!(cx.did_prompt_for_paths());
+        cx.simulate_path_prompt_response(|_| None);
+        cx.run_until_parked();
+        assert!(!cx.did_prompt_for_paths(), "attachment click opened a second path prompt");
+        view.read_with(cx, |shell, cx| {
+            assert!(shell.ocr_view().read(cx).workspace().current_session().is_empty());
         });
     }
 
