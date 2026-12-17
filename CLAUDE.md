@@ -54,8 +54,8 @@ Current bootstrap (`crates/app/src/main.rs`): `application().with_assets(...).ru
 
 The coordinator and all agents must read and follow the relevant official Guides when changing these existing uses, and review and test the work against them. If a Guide conflicts with the project rules or design, or is unavailable, report the concrete conflict or unavailable source and do not invent guidance. The [component catalog](https://gpui-kit.com/component/) is separate component documentation, not a replacement for the Guides.
 
-- [RenderOnce](https://gpui-kit.com/docs/render-once/) — value-like component composition, including the note editor's buttons and text view.
-- [Entity](https://gpui-kit.com/docs/entity/) and [Event](https://gpui-kit.com/docs/event/) — retained input and carousel state and their subscriptions in the bill and history views.
+- [RenderOnce](https://gpui-kit.com/docs/render-once/) — value-like component composition, including the note toolbar.
+- [Entity](https://gpui-kit.com/docs/entity/) and [Event](https://gpui-kit.com/docs/event/) — retained Editor, input and carousel state and their subscriptions in the bill and history views.
 - [Focus](https://gpui-kit.com/docs/focus/) — keyboard focus for the history input and note editor, and Root's focus handling.
 - [Icons & Assets](https://gpui-kit.com/docs/assets/) — `Icon` / `IconName` in the bill and note views and asset registration in the app.
 - [Testing](https://gpui-kit.com/docs/test/) — component interaction and native snapshots; apply the project-specific testing rules below.
