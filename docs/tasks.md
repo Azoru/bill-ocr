@@ -12,6 +12,10 @@ Trạng thái: `todo` | `blocked` | `done`
 
 | ID | Task | Trạng thái | Ghi chú |
 | --- | --- | --- | --- |
+| LOG-1 | Logging console và file xoay vòng, lưu trữ ZIP | done | `crates/app`; tối đa 5 MB/file, 5 file chưa nén gồm file hiện tại |
+| LOG-2 | Instrument lifecycle, lọc log ngoài project và không ghi dữ liệu nhạy cảm | done | app, bills, ocr; dữ liệu mock phải được ghi rõ |
+| LOG-3 | Che dữ liệu nhạy cảm tập trung trước console và file | done | `crates/app` |
+| LOG-4 | Tên file log theo executable và thời điểm tạo | done | Giữ rotation, ZIP và dữ liệu log cũ |
 | A1 | Bootstrap: `init` một lần, **Root** lớp ngoài cùng cửa sổ | done | |
 | A2 | **Một cửa sổ**; không mở cửa sổ thứ hai | done | Kể cả Settings |
 | A3 | **TitleBar** tùy biến, hướng hiện đại | done | |

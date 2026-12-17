@@ -76,7 +76,8 @@ impl OcrJob {
 
     pub fn start_loading(&mut self, source_path: impl Into<String>) -> Result<(), TransitionError> {
         match self.state {
-            OcrJobState::Idle | OcrJobState::Loaded | OcrJobState::Failed => {
+            from @ (OcrJobState::Idle | OcrJobState::Loaded | OcrJobState::Failed) => {
+                tracing::debug!(?from, to = ?OcrJobState::Loading, "OCR job state changed");
                 self.source_path = source_path.into();
                 self.state = OcrJobState::Loading;
                 self.result = None;
@@ -96,6 +97,7 @@ impl OcrJob {
                 self.state = OcrJobState::Loaded;
                 self.result = Some(result);
                 self.error = None;
+                tracing::debug!(from = ?OcrJobState::Loading, to = ?self.state, "OCR job state changed");
                 Ok(())
             }
             from => Err(TransitionError::Illegal {
@@ -111,6 +113,7 @@ impl OcrJob {
                 self.state = OcrJobState::Failed;
                 self.result = None;
                 self.error = Some(message.into());
+                tracing::debug!(from = ?OcrJobState::Loading, to = ?self.state, "OCR job state changed");
                 Ok(())
             }
             from => Err(TransitionError::Illegal {
@@ -122,7 +125,8 @@ impl OcrJob {
 
     pub fn reset_idle(&mut self) -> Result<(), TransitionError> {
         match self.state {
-            OcrJobState::Loaded | OcrJobState::Failed => {
+            from @ (OcrJobState::Loaded | OcrJobState::Failed) => {
+                tracing::debug!(?from, to = ?OcrJobState::Idle, "OCR job state changed");
                 self.source_path.clear();
                 self.state = OcrJobState::Idle;
                 self.result = None;

@@ -74,16 +74,19 @@ impl AppShell {
 
     pub fn show_ocr(&mut self, cx: &mut Context<Self>) {
         self.screen = AppScreen::Ocr;
+        tracing::debug!(screen = "ocr", "screen selected");
         cx.notify();
     }
 
     pub fn show_history(&mut self, cx: &mut Context<Self>) {
         self.screen = AppScreen::History;
+        tracing::debug!(screen = "history", "screen selected");
         cx.notify();
     }
 
     pub fn show_settings(&mut self, cx: &mut Context<Self>) {
         self.screen = AppScreen::Settings;
+        tracing::debug!(screen = "settings", "screen selected");
         cx.notify();
     }
 
