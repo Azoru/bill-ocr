@@ -8,6 +8,45 @@ pub use model::{OcrJob, OcrJobState, OcrResult, TransitionError};
 mod tests {
     use super::*;
 
+    #[test]
+    fn transitions_emit_state_without_sensitive_payloads() {
+        use std::io::{self, Write};
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone)]
+        struct Buffer(Arc<Mutex<Vec<u8>>>);
+        impl Write for Buffer {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> { Ok(()) }
+        }
+
+        let buffer = Buffer(Arc::new(Mutex::new(Vec::new())));
+        let writer = buffer.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            let mut job = OcrJob::new();
+            start_loading(&mut job, "private-image.png").unwrap();
+            complete_loaded(&mut job, OcrResult { text: "private-result".into() }).unwrap();
+            start_loading(&mut job, "private-image.png").unwrap();
+            fail(&mut job, "private-error").unwrap();
+            reset_idle(&mut job).unwrap();
+        });
+        let output = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(output.matches("OCR job state changed").count(), 5);
+        for state in ["Idle", "Loading", "Loaded", "Failed"] {
+            assert!(output.contains(state), "missing {state}: {output}");
+        }
+        assert!(!output.contains("private-"));
+    }
+
     fn assert_idle(job: &OcrJob) {
         assert_eq!(job.state(), OcrJobState::Idle);
         assert!(job.is_idle());

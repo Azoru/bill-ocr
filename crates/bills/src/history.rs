@@ -130,6 +130,10 @@ impl HistoryView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut workspace = BillWorkspace::new();
         seed_history_mock(&mut workspace);
+        tracing::info!(
+            session_count = workspace.sessions().len(),
+            "mock history initialized"
+        );
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Tìm theo tên"));
         let _search_sub = cx.subscribe(&search, |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {

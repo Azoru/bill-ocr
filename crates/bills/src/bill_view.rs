@@ -156,10 +156,16 @@ impl BillView {
         });
         cx.spawn(async move |this, cx| {
             let Ok(result) = rx.await else {
+                tracing::warn!("image picker response channel closed");
                 return;
             };
-            let Ok(Some(paths)) = result else {
-                return;
+            let paths = match result {
+                Ok(Some(paths)) => paths,
+                Ok(None) => return,
+                Err(_) => {
+                    tracing::warn!("image picker failed");
+                    return;
+                }
             };
             this.update(cx, |this, cx| {
                 this.open_paths(paths, cx);

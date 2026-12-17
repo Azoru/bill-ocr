@@ -22,6 +22,7 @@ pub fn session_shows_carousel(bill_count: usize) -> bool {
 pub fn open_bill(workspace: &mut BillWorkspace, path: impl Into<String>) -> Option<BillId> {
     let path = path.into();
     if !accepts_image_path(&path) {
+        tracing::debug!("image rejected: unsupported extension");
         return None;
     }
     workspace.recent_mut().push(path.clone());
@@ -30,6 +31,10 @@ pub fn open_bill(workspace: &mut BillWorkspace, path: impl Into<String>) -> Opti
         bill.set_path(path.clone());
         let _ = start_loading(bill.ocr_mut(), path);
     }
+    tracing::debug!(
+        bill_count = workspace.current_session().len(),
+        "bill opened for mock OCR"
+    );
     Some(id)
 }
 
