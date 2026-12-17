@@ -44,7 +44,7 @@ impl AppShell {
         ensure_appearance(cx);
         Self {
             screen: AppScreen::Ocr,
-            ocr: cx.new(BillView::new),
+            ocr: cx.new(|cx| BillView::new(window, cx)),
             history: cx.new(|cx| HistoryView::new(window, cx)),
             appearance_sub: None,
         }

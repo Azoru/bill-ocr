@@ -1,6 +1,8 @@
 use ocr::model::OcrJob;
 use shared::recent_items::RecentItems;
 
+use crate::note::NoteDecorations;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct BillId(u64);
 
@@ -24,6 +26,7 @@ pub struct Bill {
     id: BillId,
     path: Option<String>,
     note: String,
+    note_decorations: NoteDecorations,
     ocr: OcrJob,
 }
 
@@ -33,6 +36,7 @@ impl Bill {
             id,
             path: None,
             note: String::new(),
+            note_decorations: NoteDecorations::default(),
             ocr: OcrJob::default(),
         }
     }
@@ -61,9 +65,21 @@ impl Bill {
         self.path = Some(path.into());
     }
 
-    /// Store Markdown note, refusing characters past 1000 (§4.1).
+    /// Store note text, refusing characters past 1000 (§4.1).
     pub fn set_note(&mut self, note: impl Into<String>) {
         self.note = crate::note::replace_note(&note.into());
+    }
+
+    pub fn note_decorations(&self) -> &NoteDecorations {
+        &self.note_decorations
+    }
+
+    pub fn note_decorations_mut(&mut self) -> &mut NoteDecorations {
+        &mut self.note_decorations
+    }
+
+    pub fn set_note_decorations(&mut self, decorations: NoteDecorations) {
+        self.note_decorations = decorations;
     }
 
     pub fn insert_note(&mut self, at: usize, chunk: &str) -> bool {
@@ -76,9 +92,6 @@ impl Bill {
         }
     }
 
-    pub fn apply_note_command(&mut self, command: crate::note::NoteCommand) {
-        self.note = crate::note::apply_command(&self.note, command);
-    }
 }
 
 #[derive(Debug)]
@@ -247,12 +260,12 @@ mod tests {
     }
 
     #[test]
-    fn oversized_formatting_preserves_bill_note() {
+    fn decorations_do_not_change_note_text() {
         let mut bill = Bill::new(BillId(1));
-        let original = format!("{}tail", "🦀".repeat(994));
-        bill.set_note(original.clone());
-        bill.apply_note_command(crate::note::NoteCommand::Bold);
-        assert_eq!(bill.note(), original);
+        bill.set_note("hello");
+        bill.note_decorations_mut()
+            .toggle_inline(0..5, crate::note::NoteCommand::Bold);
+        assert_eq!(bill.note(), "hello");
     }
 
     #[test]

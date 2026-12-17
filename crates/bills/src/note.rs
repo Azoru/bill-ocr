@@ -6,14 +6,11 @@ pub enum NoteCommand {
     Bold,
     Italic,
     Heading(u8),
-    Quote,
     BulletList,
     OrderedList,
     Link,
     Strikethrough,
-    Todo,
     IndentList,
-    HorizontalRule,
     ClearFormatting,
 }
 
@@ -23,7 +20,48 @@ impl NoteCommand {
     }
 }
 
-/// Keep at most [`NOTE_MAX_CHARS`] characters. Extra input is dropped, not stored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListKind {
+    #[default]
+    None,
+    Bullet,
+    Numbered,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StickyStyle {
+    pub bold: bool,
+    pub italic: bool,
+    pub strike: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InlineMark {
+    pub range: std::ops::Range<usize>,
+    pub bold: bool,
+    pub italic: bool,
+    pub strike: bool,
+    pub link: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BlockMark {
+    pub range: std::ops::Range<usize>,
+    pub heading: Option<u8>,
+    pub list: ListKind,
+    pub indent: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteDecorations {
+    pub inline: Vec<InlineMark>,
+    pub blocks: Vec<BlockMark>,
+}
+
+/// Markdown TextView heading sizes vs body (§4.1). HighlightStyle has no font_size;
+/// callers apply these as Editor `text_size` refinements per line when an API exists.
+pub const HEADING_SIZE_RATIO: [f32; 6] = [1.8, 4.0 / 3.0, 17.0 / 15.0, 1.0, 14.0 / 15.0, 13.0 / 15.0];
+
 pub fn clamp_note(text: &str) -> String {
     text.chars().take(NOTE_MAX_CHARS).collect()
 }
@@ -32,8 +70,10 @@ pub fn note_char_len(text: &str) -> usize {
     text.chars().count()
 }
 
-/// Insert `chunk` at `at` (byte index, clamped). Returns `None` when the note is
-/// already full and `chunk` is non-empty.
+pub fn replace_note(text: &str) -> String {
+    clamp_note(text)
+}
+
 pub fn insert_note(note: &str, at: usize, chunk: &str) -> Option<String> {
     if chunk.is_empty() {
         return Some(note.to_string());
@@ -47,8 +87,7 @@ pub fn insert_note(note: &str, at: usize, chunk: &str) -> Option<String> {
     if insert.is_empty() {
         return None;
     }
-    let at = at.min(note.len());
-    let at = floor_char_boundary(note, at);
+    let at = floor_char_boundary(note, at.min(note.len()));
     let mut out = String::with_capacity(note.len() + insert.len());
     out.push_str(&note[..at]);
     out.push_str(&insert);
@@ -56,11 +95,7 @@ pub fn insert_note(note: &str, at: usize, chunk: &str) -> Option<String> {
     Some(out)
 }
 
-pub fn replace_note(text: &str) -> String {
-    clamp_note(text)
-}
-
-fn floor_char_boundary(s: &str, mut i: usize) -> usize {
+pub fn floor_char_boundary(s: &str, mut i: usize) -> usize {
     if i >= s.len() {
         return s.len();
     }
@@ -70,189 +105,255 @@ fn floor_char_boundary(s: &str, mut i: usize) -> usize {
     i
 }
 
-/// Apply a formatting command to `note`. Empty selection uses the whole buffer,
-/// or inserts at the end when the buffer is empty.
-pub fn apply_command(note: &str, command: NoteCommand) -> String {
-    let selection = if note.is_empty() {
-        0..0
-    } else {
-        0..note.len()
-    };
-    let result = apply_command_on_range(note, selection, command);
-    if note_char_len(&result) <= NOTE_MAX_CHARS { result } else { note.to_owned() }
+pub fn line_bounds(text: &str, offset: usize) -> std::ops::Range<usize> {
+    let offset = offset.min(text.len());
+    let start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let end = text[offset..]
+        .find('\n')
+        .map(|i| offset + i)
+        .unwrap_or(text.len());
+    start..end
 }
 
-pub fn apply_command_on_range(
-    note: &str,
-    range: std::ops::Range<usize>,
-    command: NoteCommand,
-) -> String {
-    let start = floor_char_boundary(note, range.start.min(note.len()));
-    let end = floor_char_boundary(note, range.end.min(note.len()));
-    let (before, selected, after) = (&note[..start], &note[start..end], &note[end..]);
-    let replacement = match command {
-        NoteCommand::Bold => wrap_inline(selected, "**", "**"),
-        NoteCommand::Italic => wrap_inline(selected, "*", "*"),
-        NoteCommand::Strikethrough => wrap_inline(selected, "~~", "~~"),
-        NoteCommand::Link => wrap_link(selected),
-        NoteCommand::Heading(level) => prefix_block(selected, &heading_marker(level)),
-        NoteCommand::Quote => prefix_block(selected, "> "),
-        NoteCommand::BulletList => prefix_block(selected, "- "),
-        NoteCommand::OrderedList => prefix_block(selected, "1. "),
-        NoteCommand::Todo => prefix_todo(selected),
-        NoteCommand::IndentList => indent_list(selected),
-        NoteCommand::HorizontalRule => insert_rule(before, selected, after),
-        NoteCommand::ClearFormatting => clear_formatting(selected),
+pub fn lines_touched(text: &str, range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+    let start = floor_char_boundary(text, range.start.min(text.len()));
+    let end = floor_char_boundary(text, range.end.min(text.len()));
+    let first = line_bounds(text, start).start;
+    let last = if end > start {
+        line_bounds(text, end.saturating_sub(1)).end
+    } else {
+        line_bounds(text, start).end
     };
-    let mut out = String::new();
-    out.push_str(before);
-    out.push_str(&replacement);
-    out.push_str(after);
+    let slice = &text[first..last.min(text.len())];
+    let mut out = Vec::new();
+    let mut acc = first;
+    for line in slice.split('\n') {
+        out.push(acc..acc + line.len());
+        acc += line.len() + 1;
+    }
+    if out.is_empty() {
+        out.push(first..last);
+    }
     out
 }
 
-fn heading_marker(level: u8) -> String {
-    let n = level.clamp(1, 6) as usize;
-    format!("{} ", "#".repeat(n))
-}
-
-fn wrap_inline(selected: &str, open: &str, close: &str) -> String {
-    let inner = if selected.is_empty() { "văn bản" } else { selected };
-    format!("{open}{inner}{close}")
-}
-
-fn wrap_link(selected: &str) -> String {
-    let label = if selected.is_empty() { "nhãn" } else { selected };
-    format!("[{label}](URL)")
-}
-
-fn prefix_block(selected: &str, marker: &str) -> String {
-    if selected.is_empty() {
-        return format!("{marker}mục");
+fn adjust_range(
+    range: std::ops::Range<usize>,
+    edit: std::ops::Range<usize>,
+    new_len: usize,
+) -> Option<std::ops::Range<usize>> {
+    let inserted_end = edit.start + new_len;
+    if range.end <= edit.start {
+        return Some(range);
     }
-    transform_lines(selected, |line| format!("{marker}{}", strip_heading_and_quote(line)))
+    if range.start >= edit.end {
+        let delta = new_len as isize - edit.len() as isize;
+        return Some(
+            range.start.saturating_add_signed(delta)..range.end.saturating_add_signed(delta),
+        );
+    }
+    if range.start >= edit.start && range.end <= edit.end {
+        return None;
+    }
+    let start = if range.start < edit.start {
+        range.start
+    } else {
+        inserted_end
+    };
+    let end = if range.end > edit.end {
+        range.end - edit.len() + new_len
+    } else {
+        inserted_end
+    };
+    if start >= end {
+        None
+    } else {
+        Some(start..end)
+    }
 }
 
-fn transform_lines(text: &str, mut transform: impl FnMut(&str) -> String) -> String {
-    let mut result = String::new();
-    for line in text.split_inclusive('\n') {
-        let (body, newline) = if let Some(body) = line.strip_suffix("\r\n") {
-            (body, "\r\n")
-        } else {
-            line.strip_suffix('\n').map_or((line, ""), |body| (body, "\n"))
-        };
-        result.push_str(&transform(body));
-        result.push_str(newline);
+impl NoteDecorations {
+    pub fn adjust_edit(&mut self, edit: std::ops::Range<usize>, new_len: usize) {
+        self.inline = self
+            .inline
+            .drain(..)
+            .filter_map(|mut mark| {
+                mark.range = adjust_range(mark.range, edit.clone(), new_len)?;
+                Some(mark)
+            })
+            .collect();
+        self.blocks = self
+            .blocks
+            .drain(..)
+            .filter_map(|mut mark| {
+                mark.range = adjust_range(mark.range, edit.clone(), new_len)?;
+                Some(mark)
+            })
+            .collect();
     }
-    result
-}
 
-fn strip_heading_and_quote(line: &str) -> &str {
-    let mut s = line.trim_start();
-    if let Some(rest) = s.strip_prefix("> ") {
-        s = rest;
+    pub fn apply_sticky(&mut self, range: std::ops::Range<usize>, sticky: StickyStyle) {
+        if range.is_empty() || !(sticky.bold || sticky.italic || sticky.strike) {
+            return;
+        }
+        self.inline.push(InlineMark {
+            range,
+            bold: sticky.bold,
+            italic: sticky.italic,
+            strike: sticky.strike,
+            link: false,
+        });
     }
-    let hashes = s.chars().take_while(|c| *c == '#').count();
-    if hashes > 0 && hashes <= 6 {
-        let rest = &s[hashes..];
-        s = rest.strip_prefix(' ').unwrap_or(rest);
-    }
-    s
-}
 
-fn prefix_todo(selected: &str) -> String {
-    if selected.is_empty() {
-        return "- [ ] mục".into();
+    fn block_for_line(&mut self, line: std::ops::Range<usize>) -> &mut BlockMark {
+        if let Some(i) = self.blocks.iter().position(|b| b.range == line) {
+            return &mut self.blocks[i];
+        }
+        self.blocks.push(BlockMark {
+            range: line,
+            ..Default::default()
+        });
+        self.blocks.last_mut().unwrap()
     }
-    transform_lines(selected, |line| {
-            let t = line.trim_start();
-            if t.starts_with("- [ ]") {
-                t.replacen("- [ ]", "- [x]", 1)
-            } else if t.starts_with("- [x]") {
-                t.replacen("- [x]", "- [ ]", 1)
-            } else {
-                format!("- [ ] {t}")
+
+    pub fn toggle_inline(&mut self, range: std::ops::Range<usize>, command: NoteCommand) {
+        if range.is_empty() {
+            return;
+        }
+        let all_on = self.inline.iter().any(|m| {
+            m.range.start <= range.start
+                && m.range.end >= range.end
+                && match command {
+                    NoteCommand::Bold => m.bold,
+                    NoteCommand::Italic => m.italic,
+                    NoteCommand::Strikethrough => m.strike,
+                    NoteCommand::Link => m.link,
+                    _ => false,
+                }
+        });
+        match command {
+            NoteCommand::Bold | NoteCommand::Italic | NoteCommand::Strikethrough | NoteCommand::Link => {
+                if all_on {
+                    for mark in &mut self.inline {
+                        if ranges_overlap(&mark.range, &range) {
+                            match command {
+                                NoteCommand::Bold => mark.bold = false,
+                                NoteCommand::Italic => mark.italic = false,
+                                NoteCommand::Strikethrough => mark.strike = false,
+                                NoteCommand::Link => mark.link = false,
+                                _ => {}
+                            }
+                        }
+                    }
+                    self.inline
+                        .retain(|m| m.bold || m.italic || m.strike || m.link);
+                } else {
+                    self.inline.push(InlineMark {
+                        range,
+                        bold: matches!(command, NoteCommand::Bold),
+                        italic: matches!(command, NoteCommand::Italic),
+                        strike: matches!(command, NoteCommand::Strikethrough),
+                        link: matches!(command, NoteCommand::Link),
+                    });
+                }
             }
-        })
-}
-
-fn indent_list(selected: &str) -> String {
-    if selected.is_empty() {
-        return "  - mục".into();
-    }
-    transform_lines(selected, |line| {
-            if line.trim_start().starts_with("- ") || looks_ordered(line.trim_start()) {
-                format!("  {line}")
-            } else {
-                format!("  - {line}")
-            }
-        })
-}
-
-fn looks_ordered(line: &str) -> bool {
-    let mut chars = line.chars();
-    matches!(chars.next(), Some('0'..='9')) && line.contains(". ")
-}
-
-fn insert_rule(before: &str, selected: &str, after: &str) -> String {
-    let mut result = selected.to_string();
-    if !before.is_empty() || !selected.is_empty() {
-        if !selected.ends_with('\n') && !(selected.is_empty() && before.ends_with('\n')) {
-            result.push('\n');
+            _ => {}
         }
     }
-    result.push_str("---");
-    if !after.is_empty() && !after.starts_with('\n') && !after.starts_with("\r\n") {
-        result.push('\n');
-    }
-    result
-}
 
-fn clear_formatting(selected: &str) -> String {
-    transform_lines(selected, strip_line_markup)
-        .replace("**", "")
-        .replace("~~", "")
-        .replace('*', "")
-}
-
-fn strip_line_markup(line: &str) -> String {
-    let mut s = line.trim_start();
-    while s.starts_with("  ") {
-        s = &s[2..];
-    }
-    if s == "---" {
-        return String::new();
-    }
-    if let Some(rest) = s.strip_prefix("> ") {
-        s = rest;
-    }
-    let hashes = s.chars().take_while(|c| *c == '#').count();
-    if hashes > 0 && hashes <= 6 {
-        let rest = &s[hashes..];
-        s = rest.strip_prefix(' ').unwrap_or(rest);
-    }
-    if let Some(rest) = s.strip_prefix("- [ ] ") {
-        s = rest;
-    } else if let Some(rest) = s.strip_prefix("- [x] ") {
-        s = rest;
-    } else if let Some(rest) = s.strip_prefix("- ") {
-        s = rest;
-    } else if looks_ordered(s) {
-        if let Some((_, rest)) = s.split_once(". ") {
-            s = rest;
+    pub fn toggle_heading(&mut self, text: &str, selection: std::ops::Range<usize>, level: u8) {
+        let level = level.clamp(1, 6);
+        for line in lines_touched(text, selection) {
+            let block = self.block_for_line(line);
+            block.heading = if block.heading == Some(level) {
+                None
+            } else {
+                Some(level)
+            };
         }
     }
-    if let Some(inner) = parse_md_link(s) {
-        return inner;
+
+    pub fn toggle_list(&mut self, text: &str, selection: std::ops::Range<usize>, kind: ListKind) {
+        for line in lines_touched(text, selection) {
+            let block = self.block_for_line(line);
+            block.list = if block.list == kind {
+                ListKind::None
+            } else {
+                kind
+            };
+        }
+        self.prune_empty_blocks();
     }
-    s.to_string()
+
+    pub fn toggle_indent(&mut self, text: &str, selection: std::ops::Range<usize>) {
+        for line in lines_touched(text, selection) {
+            let block = self.block_for_line(line);
+            block.indent = !block.indent;
+        }
+        self.prune_empty_blocks();
+    }
+
+    pub fn clear_range(&mut self, range: std::ops::Range<usize>) {
+        if range.is_empty() {
+            self.inline.clear();
+            self.blocks.clear();
+            return;
+        }
+        self.inline.retain(|m| !ranges_overlap(&m.range, &range));
+        self.blocks.retain(|m| !ranges_overlap(&m.range, &range));
+    }
+
+    fn prune_empty_blocks(&mut self) {
+        self.blocks
+            .retain(|b| b.heading.is_some() || b.list != ListKind::None || b.indent);
+    }
+
+    /// Numbered prefix labels for consecutive numbered-list line blocks.
+    pub fn numbered_labels(&self, text: &str) -> Vec<(std::ops::Range<usize>, String)> {
+        let mut lines: Vec<_> = self
+            .blocks
+            .iter()
+            .filter(|b| b.list == ListKind::Numbered)
+            .map(|b| b.range.clone())
+            .collect();
+        lines.sort_by_key(|r| r.start);
+        let mut out = Vec::new();
+        let mut n = 0u32;
+        let mut prev_end: Option<usize> = None;
+        for range in lines {
+            let consecutive = prev_end.is_some_and(|end| {
+                text.get(end..range.start)
+                    .is_some_and(|gap| gap == "\n" || gap.is_empty())
+            });
+            if consecutive {
+                n += 1;
+            } else {
+                n = 1;
+            }
+            prev_end = Some(range.end);
+            out.push((range, format!("{n}.")));
+        }
+        out
+    }
+
+    pub fn first_list_kind(&self) -> ListKind {
+        self.blocks
+            .first()
+            .map(|b| b.list)
+            .unwrap_or(ListKind::None)
+    }
+
+    pub fn bullet_ranges(&self) -> Vec<std::ops::Range<usize>> {
+        self.blocks
+            .iter()
+            .filter(|b| b.list == ListKind::Bullet)
+            .map(|b| b.range.clone())
+            .collect()
+    }
 }
 
-fn parse_md_link(s: &str) -> Option<String> {
-    let rest = s.strip_prefix('[')?;
-    let (label, rest) = rest.split_once("](")?;
-    rest.strip_suffix(')')?;
-    Some(label.to_string())
+fn ranges_overlap(a: &std::ops::Range<usize>, b: &std::ops::Range<usize>) -> bool {
+    a.start < b.end && b.start < a.end
 }
 
 #[cfg(test)]
@@ -260,42 +361,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn block_commands_preserve_selected_newline() {
-        for (command, expected) in [
-            (NoteCommand::Heading(1), "# abc\ndef"),
-            (NoteCommand::Quote, "> abc\ndef"),
-            (NoteCommand::BulletList, "- abc\ndef"),
-            (NoteCommand::OrderedList, "1. abc\ndef"),
-            (NoteCommand::Todo, "- [ ] abc\ndef"),
-            (NoteCommand::IndentList, "  - abc\ndef"),
-            (NoteCommand::ClearFormatting, "abc\ndef"),
-        ] {
-            assert_eq!(apply_command_on_range("abc\ndef", 0..4, command), expected, "{command:?}");
-        }
-    }
-
-    #[test]
-    fn crlf_block_formatting_preserves_line_endings() {
-        assert_eq!(apply_command("---\r\n[label](URL)\r\n", NoteCommand::ClearFormatting), "\r\nlabel\r\n");
-        assert_eq!(apply_command("abc\r\ndef\r\n", NoteCommand::Heading(1)), "# abc\r\n# def\r\n");
-    }
-
-    #[test]
-    fn horizontal_rule_is_separate_from_suffix() {
-        for (text, range, expected) in [
-            ("abc\ndef", 0..4, "abc\n---\ndef"),
-            ("abcdef", 0..3, "abc\n---\ndef"),
-            ("abc", 0..3, "abc\n---"),
-            ("abc\n", 0..4, "abc\n---"),
-        ] {
-            assert_eq!(apply_command_on_range(text, range, NoteCommand::HorizontalRule), expected);
-        }
-    }
-
-    #[test]
     fn default_heading_is_h1() {
         assert_eq!(NoteCommand::default_heading(), NoteCommand::Heading(1));
-        assert_eq!(apply_command("hello", NoteCommand::Heading(1)), "# hello");
     }
 
     #[test]
@@ -303,7 +370,7 @@ mod tests {
         let full: String = "a".repeat(NOTE_MAX_CHARS);
         assert_eq!(note_char_len(&full), 1000);
         assert_eq!(insert_note(&full, full.len(), "x"), None);
-        assert_eq!(clamp_note(&(full.clone() + "zzz")).len(), 1000);
+        assert_eq!(clamp_note(&(full.clone() + "zzz")).chars().count(), 1000);
     }
 
     #[test]
@@ -316,30 +383,94 @@ mod tests {
     }
 
     #[test]
-    fn wrap_commands_use_design_markdown() {
-        assert_eq!(apply_command("x", NoteCommand::Bold), "**x**");
-        assert_eq!(apply_command("x", NoteCommand::Italic), "*x*");
-        assert_eq!(apply_command("x", NoteCommand::Strikethrough), "~~x~~");
-        assert_eq!(apply_command("x", NoteCommand::Link), "[x](URL)");
-        assert_eq!(apply_command("x", NoteCommand::Quote), "> x");
-        assert_eq!(apply_command("x", NoteCommand::BulletList), "- x");
-        assert_eq!(apply_command("x", NoteCommand::OrderedList), "1. x");
-        assert_eq!(apply_command("", NoteCommand::HorizontalRule), "---");
-        assert_eq!(apply_command("x", NoteCommand::Todo), "- [ ] x");
-        assert_eq!(apply_command("- [ ] x", NoteCommand::Todo), "- [x] x");
-        assert_eq!(apply_command("- x", NoteCommand::IndentList), "  - x");
-        assert_eq!(
-            apply_command("**x**", NoteCommand::ClearFormatting),
-            "x"
-        );
-        assert_eq!(apply_command("x", NoteCommand::Heading(6)), "###### x");
+    fn prefix_decorations_do_not_add_characters() {
+        let text = "ab";
+        let mut d = NoteDecorations::default();
+        d.toggle_list(text, 0..2, ListKind::Bullet);
+        assert_eq!(note_char_len(text), 2);
+        assert_eq!(d.bullet_ranges(), vec![0..2]);
     }
 
     #[test]
-    fn oversized_formatting_preserves_original() {
-        let body = "n".repeat(998);
-        assert_eq!(apply_command(&body, NoteCommand::Bold), body);
-        let fits = "n".repeat(996);
-        assert_eq!(note_char_len(&apply_command(&fits, NoteCommand::Bold)), 1000);
+    fn numbered_labels_restart_after_gap() {
+        let text = "a\nb\nc";
+        let mut d = NoteDecorations::default();
+        d.toggle_list(text, 0..1, ListKind::Numbered);
+        d.toggle_list(text, 4..5, ListKind::Numbered);
+        let labels = d.numbered_labels(text);
+        assert_eq!(labels[0].1, "1.");
+        assert_eq!(labels[1].1, "1.");
+        d.toggle_list(text, 2..3, ListKind::Numbered);
+        let labels = d.numbered_labels(text);
+        assert_eq!(
+            labels.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>(),
+            ["1.", "2.", "3."]
+        );
+    }
+
+    #[test]
+    fn heading_switch_replaces_level() {
+        let text = "title";
+        let mut d = NoteDecorations::default();
+        d.toggle_heading(text, 0..5, 1);
+        assert_eq!(d.blocks[0].heading, Some(1));
+        d.toggle_heading(text, 0..5, 2);
+        assert_eq!(d.blocks[0].heading, Some(2));
+        d.toggle_heading(text, 0..5, 2);
+        assert_eq!(d.blocks[0].heading, None);
+    }
+
+    #[test]
+    fn inline_toggle_and_clear() {
+        let mut d = NoteDecorations::default();
+        d.toggle_inline(0..4, NoteCommand::Bold);
+        assert!(d.inline[0].bold);
+        d.toggle_inline(0..4, NoteCommand::Bold);
+        assert!(d.inline.is_empty());
+        d.toggle_inline(0..4, NoteCommand::Italic);
+        d.toggle_inline(0..4, NoteCommand::Link);
+        d.clear_range(0..4);
+        assert!(d.inline.is_empty());
+    }
+
+    #[test]
+    fn link_empty_selection_is_noop() {
+        let mut d = NoteDecorations::default();
+        d.toggle_inline(3..3, NoteCommand::Link);
+        assert!(d.inline.is_empty());
+    }
+
+    #[test]
+    fn sticky_applies_to_inserted_range() {
+        let mut d = NoteDecorations::default();
+        d.apply_sticky(
+            0..3,
+            StickyStyle {
+                bold: true,
+                italic: false,
+                strike: true,
+            },
+        );
+        assert_eq!(d.inline[0].range, 0..3);
+        assert!(d.inline[0].bold && d.inline[0].strike);
+    }
+
+    #[test]
+    fn indent_toggles_without_tab_characters() {
+        let text = "item";
+        let mut d = NoteDecorations::default();
+        d.toggle_indent(text, 0..4);
+        assert!(d.blocks[0].indent);
+        assert_eq!(text, "item");
+    }
+
+    #[test]
+    fn heading_size_ratios_match_markdown_textview() {
+        assert!((HEADING_SIZE_RATIO[0] - 1.8).abs() < f32::EPSILON);
+        assert!((HEADING_SIZE_RATIO[1] - 4.0 / 3.0).abs() < f32::EPSILON);
+        assert!((HEADING_SIZE_RATIO[2] - 17.0 / 15.0).abs() < f32::EPSILON);
+        assert!((HEADING_SIZE_RATIO[3] - 1.0).abs() < f32::EPSILON);
+        assert!((HEADING_SIZE_RATIO[4] - 14.0 / 15.0).abs() < f32::EPSILON);
+        assert!((HEADING_SIZE_RATIO[5] - 13.0 / 15.0).abs() < f32::EPSILON);
     }
 }
