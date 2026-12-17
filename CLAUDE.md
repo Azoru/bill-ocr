@@ -20,13 +20,16 @@ Cargo workspace. Binary lives in `crates/app`; features are crates. Do not reviv
 
 ```text
 crates/
-├── app/        # Window bootstrap only. Compose features. No domain logic.
-├── bills/      # Bill workspace: model, commands, views. Public boundary: lib.rs
-├── ocr/        # OCR jobs and results. No UI unless a view is added here.
-└── shared/     # Only stable contracts used by more than one crate (e.g. recent_items)
+├── app/         # Window bootstrap only. Compose features. No domain logic.
+├── bills/       # Bill workspace: model, commands, views. Public boundary: lib.rs
+├── components/  # Reusable UI (IconButton, RTE). No bill/OCR domain.
+├── ocr/         # OCR jobs and results. No UI unless a view is added here.
+└── shared/      # Only stable contracts used by more than one crate (e.g. recent_items)
 ```
 
-Dependencies: `app` → `bills` → `ocr` / `shared`. Keep the graph acyclic. Features may depend on `gpui-kit`. `shared` must not depend on features or on GPUI unless a contract truly needs it.
+Dependencies: `app` → `bills` → `ocr` / `shared` / `components`. Keep the graph acyclic. Features may depend on `gpui-kit`. `shared` must not depend on features or on GPUI unless a contract truly needs it. `components` must not depend on `bills`, `ocr`, or `app`.
+
+**New UI components:** always ask the user whether the type lives in `crates/components` or outside it (feature crate / new crate). Do not choose the location silently.
 
 - Organize by **capability**, not by role folders (`models/`, `views/`, `modals/` across the repo).
 - Keep a capability as modules until a crate boundary has a concrete benefit (lifecycle, ownership, independent API).

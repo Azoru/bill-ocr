@@ -257,7 +257,7 @@ Còn lại trên catalog: **chỉ thêm khi có chỉ định mới**.
 ```text
 crates/app         → một cửa sổ, Root, TitleBar, compose màn
 crates/bills       → session, bill, lịch sử, Carousel, preview, ghi chú Editor, xuất Excel
-crates/components  → IconButton và component dùng chung
+crates/components  → IconButton, RTE (Editor + decorations + toolbar)
 crates/ocr         → job OCR cloud, hủy job, trạng thái (không UI trừ khi thêm view)
 crates/shared      → contract dùng chung nhiều crate
 ```
