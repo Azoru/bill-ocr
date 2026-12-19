@@ -5,8 +5,9 @@ use components::{RichTextEditor, RichTextEditorEvent};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{
     Icon,
-    attachment::{Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle},
-    button::{Button, ButtonVariants},
+    attachment::{
+        Attachment, AttachmentContent, AttachmentGroup, AttachmentMedia, AttachmentTitle,
+    },
     carousel::{
         Carousel, CarouselContent, CarouselEvent, CarouselItem, CarouselNext, CarouselPrevious,
         CarouselState,
@@ -34,6 +35,7 @@ pub struct BillView {
     _note_change: Subscription,
     _note_observe: Subscription,
     note_reload: bool,
+    attachment_scroll: ScrollHandle,
 }
 
 impl BillView {
@@ -67,6 +69,7 @@ impl BillView {
             _note_change,
             _note_observe,
             note_reload: false,
+            attachment_scroll: ScrollHandle::new(),
         }
     }
 
@@ -111,13 +114,20 @@ impl BillView {
 
     pub fn open_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>, cx: &mut Context<Self>) {
         self.flush_note_to_bill(cx);
+        let mut added = 0;
         for path in paths {
             let Some(text) = path.to_str() else {
                 continue;
             };
             if let Some(id) = open_bill(&mut self.workspace, text) {
                 self.selected_bill_id = Some(id);
+                added += 1;
             }
+        }
+        if added > 0 {
+            self.attachment_scroll.scroll_to_item(
+                self.workspace.current_session().len().saturating_sub(1),
+            );
         }
         self.sync_carousel(cx);
         self.note_reload = true;
@@ -369,25 +379,47 @@ impl Render for BillView {
                     //         }),
                     // )
                     .child(
-                        div().id("ocr-attachment").test_support().child(
-                            Attachment::new()
-                                .id("ocr-attachment-card")
-                                .media(
-                                    AttachmentMedia::new()
-                                        .child(Icon::new(IconName::Plus.solid())),
-                                )
-                                .content(
-                                    AttachmentContent::new().title(AttachmentTitle::new("Thêm ảnh")),
-                                )
-                                .on_click({
-                                    let this = this.clone();
-                                    move |_, _, cx| {
-                                        let _ = this.update(cx, |view, cx| {
-                                            view.prompt_open_images(cx);
-                                        });
-                                    }
-                                }),
-                        ),
+                        AttachmentGroup::new("ocr-attachments")
+                            .track_scroll(&self.attachment_scroll)
+                            .children(
+                                self.workspace
+                                    .current_session()
+                                    .image_paths()
+                                    .enumerate()
+                                    .map(|(index, path)| {
+                                        let path_buf = PathBuf::from(path);
+                                        let name = path_buf
+                                            .file_name()
+                                            .and_then(|name| name.to_str())
+                                            .unwrap_or(path);
+                                        Attachment::new()
+                                            .id(("ocr-attachment-image", index))
+                                            .media(AttachmentMedia::new().src(path))
+                                            .content(AttachmentContent::new().title(
+                                                AttachmentTitle::new(name.to_string()),
+                                            ))
+                                    }),
+                            )
+                            .child(
+                                Attachment::new()
+                                    .id("ocr-attachment-plus")
+                                    .media(
+                                        AttachmentMedia::new()
+                                            .child(Icon::new(IconName::Plus.solid())),
+                                    )
+                                    .content(
+                                        AttachmentContent::new()
+                                            .title(AttachmentTitle::new("Thêm ảnh")),
+                                    )
+                                    .on_click({
+                                        let this = this.clone();
+                                        move |_, _, cx| {
+                                            let _ = this.update(cx, |view, cx| {
+                                                view.prompt_open_images(cx);
+                                            });
+                                        }
+                                    }),
+                            ),
                     ),
             )
             .child(

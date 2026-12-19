@@ -17,8 +17,14 @@ pub fn session_shows_carousel(bill_count: usize) -> bool {
     bill_count >= 2
 }
 
+pub fn is_readable_image_path(path: &str) -> bool {
+    let path = Path::new(path);
+    accepts_image_path(path.to_string_lossy().as_ref())
+        && (!path.is_absolute() || path.is_file())
+}
+
 /// Opens an accepted image into the current session and starts a mock OCR job.
-/// Unsupported extensions (including HEIC this wave) are refused with no extra error UI.
+/// Unsupported or unreadable paths are refused.
 pub fn open_bill(workspace: &mut BillWorkspace, path: impl Into<String>) -> Option<BillId> {
     let path = path.into();
     if !accepts_image_path(&path) {

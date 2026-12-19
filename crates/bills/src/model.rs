@@ -144,6 +144,11 @@ impl Session {
     pub fn is_empty(&self) -> bool {
         self.bills.is_empty()
     }
+
+    /// Image paths retained by this in-memory OCR session, in insertion order.
+    pub fn image_paths(&self) -> impl Iterator<Item = &str> {
+        self.bills.iter().filter_map(Bill::path)
+    }
 }
 
 #[derive(Debug)]
@@ -276,6 +281,25 @@ mod tests {
         session.add_bill();
         let ids: Vec<u64> = session.iter_bills().map(|b| b.id().raw()).collect();
         assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn image_paths_follow_bill_order() {
+        let mut session = Session::new(SessionId(1));
+        let first = session.add_bill();
+        let second = session.add_bill();
+        session.bill_mut(first).unwrap().set_path("first.png");
+        session.bill_mut(second).unwrap().set_path("second.jpg");
+        assert_eq!(session.image_paths().collect::<Vec<_>>(), ["first.png", "second.jpg"]);
+    }
+
+    #[test]
+    fn image_paths_skip_bills_without_images() {
+        let mut session = Session::new(SessionId(1));
+        session.add_bill();
+        let second = session.add_bill();
+        session.bill_mut(second).unwrap().set_path("only.png");
+        assert_eq!(session.image_paths().collect::<Vec<_>>(), ["only.png"]);
     }
 
     #[test]
