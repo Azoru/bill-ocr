@@ -9,8 +9,9 @@ The session model **coordinates and reviews**. It does **not** write feature/tas
 - **Always** implement tasks via a **subagent** of type `implementer` (`.claude/agents/implementer.md`): model Sonnet 5.5, effort **high**. One agent, one task ID (or one coordinator-named tight group). Prompt must include task IDs, crate/file lane, and the relevant `docs/design.md` clauses.
 - Reason: keep the coordinator context free of implementation dump.
 - **Do not** spawn implementer for `blocked` tasks or design §12 gaps.
-- After each implementer returns: **review** the diff against `docs/design.md` and this file. If it diverges, spawn implementer again to fix **before** the next task. A task is whole only when: tests pass, design holds, then `docs/tasks.md` status → `done`.
-- **Never** mark `done` if unit tests did not pass (`cargo test` on touched crates).
+- After each implementer returns: **review** the diff against `docs/design.md` and this file. If it diverges, spawn implementer again to fix **before** the next task. A task is whole only when: tests pass, **Clippy is clean**, design holds, then `docs/tasks.md` status → `done`.
+- **Never** mark `done` if unit tests did not pass (`cargo test` on touched crates) or if Clippy still reports errors on those crates.
+- After implementing **any** module/crate: always run `cargo clippy -p <crate> --all-targets -- -D warnings` (or the equivalent for every touched crate). **Fix every Clippy finding.** Implementation is not complete until Clippy exits 0 with `-D warnings`.
 - **Parallelism:** schedule independent **lanes** (different crates / non-overlapping files) in the same turn. Do not run two implementers on the same file. Lanes live in `docs/tasks.md` § Parallel lanes.
 - After `done`, leave the task row marked `done` so progress is visible. Do not reopen without a new design change.
 
@@ -157,18 +158,28 @@ Follow [GPUI Kit Test](https://gpui-kit.com/docs/test/). There is **no** `Visual
 - `simulate_window_resize` / `simulate_window_scale_factor_change` then `render_frame` before layout asserts.
 - Disabled: attempt the interaction and assert app state unchanged — not optional snapshot readers.
 
+### Unicode (UTF-8 / UTF-16)
+
+ASCII-only tests are not enough wherever text is sliced, indexed, capped, compared by length, mapped to Editor/LSP offsets, or shown in Vietnamese UI.
+
+- **UTF-8:** `&str` indexes are **bytes**. Multi-byte scalars (Vietnamese `ễ`, `ế`, …; 2–4 byte) must appear in tests. Never `s[..i]` / `s[i..]` without a char boundary. `end - 1` is not the previous character.
+- **UTF-16:** LSP `Position.character` and some Editor APIs count UTF-16 units, not UTF-8 bytes. BMP Vietnamese is 1 unit but 2–3 UTF-8 bytes; supplementary (emoji) is 2 UTF-16 units. Tests must cover both when converting to/from rope/byte offsets.
+- **Length:** `len()` is bytes; user-facing caps (`char_cap`, `n/1000`) use Unicode scalars (`chars().count()`), not bytes and not UTF-16 units unless the API says so.
+- If a function takes an offset into a `&str`, add at least one test with a 3-byte Vietnamese character at/just after that offset (caret, selection end, insert, delete, row/line lookup, inlay).
+
 ### Do not (tests)
 
 - Grep source (`contains("Dock")`) as a substitute for UI tests.
 - Constant-only tests as the only proof of layout (pane `px` constants without a painted tree).
 - Screenshot assertions on Windows.
 - `#[should_panic]` when an interaction + app result can prove the rule.
+- ASCII-only coverage for offset/slice/length/cap code that can see real note or OCR text.
 
 ### Review gate
 
 Add a failing regression test before a reproducible bugfix. Before changing code: nearest crate, `lib.rs`, current GPUI Kit signatures — not React/Dioxus.
 
-A UI task is not `done` until the matching layer’s tests pass (`cargo test -p <crate>`). Compilation is not UI quality. Also check: ownership, `RenderOnce` vs Entity, stable IDs, theme/rem, keyboard/focus, loading/empty/error, crate graph.
+A UI task is not `done` until the matching layer’s tests pass (`cargo test -p <crate>`) **and** Clippy is clean (`cargo clippy -p <crate> --all-targets -- -D warnings`). Compilation is not UI quality. Also check: ownership, `RenderOnce` vs Entity, stable IDs, theme/rem, keyboard/focus, loading/empty/error, crate graph.
 
 ## Do not
 

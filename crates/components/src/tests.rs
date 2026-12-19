@@ -38,20 +38,20 @@ fn icon_buttons_expose_tooltip_name_and_activate_only_when_enabled(cx: &mut Test
     let clicks = Rc::new(Cell::new(0));
     cx.update(init);
     let window_clicks = clicks.clone();
-    let _ = cx.update(|cx: &mut App| {
+    drop(cx.update(|cx: &mut App| {
         open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| Harness(window_clicks))
         })
-    });
+    }));
     cx.run_until_parked();
     let handle = cx.update(|cx| cx.windows()[0]);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let enabled = window.find("enabled");
         assert!(enabled.visible());
-        assert_eq!(enabled.label().as_deref(), Some("Search"));
+        assert_eq!(enabled.label(), Some("Search"));
         let disabled = window.find("disabled");
-        assert_eq!(disabled.label().as_deref(), Some("Disabled search"));
+        assert_eq!(disabled.label(), Some("Disabled search"));
         assert_eq!(disabled.disabled(), Some(true));
         window.click("enabled", cx);
         assert_eq!(clicks.get(), 1);

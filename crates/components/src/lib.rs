@@ -7,7 +7,7 @@ mod rte_tests;
 mod tests;
 
 pub use rte_model::{
-    BlockMark, HEADING_SIZE_RATIO, InlineMark, ListKind, RteCommand, RteDecorations, StickyStyle,
+    BlockMark, ListKind, RteCommand, RteDecorations, StickyStyle,
     char_len, clamp_chars, insert_chars,
 };
 pub use rte_view::{RichTextEditor, RichTextEditorEvent};

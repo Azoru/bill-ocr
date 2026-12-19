@@ -349,7 +349,7 @@ impl LogLayer {
 fn project_module(module: &str) -> bool {
     matches!(
         module.split("::").next(),
-        Some("bill_ocr" | "bills" | "ocr" | "shared" | "app_assets")
+        Some("bill_ocr" | "bills" | "components" | "ocr" | "shared" | "app_assets")
     )
 }
 
@@ -1067,10 +1067,19 @@ mod tests {
             .unwrap();
             tracing_log::format_trace(
                 &log::Record::builder()
+                    .args(format_args!("bridged components event"))
+                    .level(log::Level::Info)
+                    .target("components::rte")
+                    .module_path(Some("components::rte"))
+                    .build(),
+            )
+            .unwrap();
+            tracing_log::format_trace(
+                &log::Record::builder()
                     .args(format_args!("spoofed prefix event"))
                     .level(log::Level::Info)
-                    .target("bills_extra")
-                    .module_path(Some("bills_extra"))
+                    .target("components_extra::rte")
+                    .module_path(Some("components_extra::rte"))
                     .build(),
             )
             .unwrap();
@@ -1079,12 +1088,25 @@ mod tests {
             assert!(text.contains("native event with project module"));
             assert!(text.contains("bridged project event"));
             assert!(text.contains("log.module_path=\"bills::example\""));
+            assert!(text.contains("bridged components event"));
+            assert!(text.contains("log.module_path=\"components::rte\""));
             assert!(!text.contains("bridged foreign event"));
             assert!(!text.contains("spoofed prefix event"));
         });
         assert!(!project_module("foreign::bill_ocr"));
-        for name in ["bill_ocr", "bills", "ocr", "shared", "app_assets"] {
+        for name in [
+            "bill_ocr",
+            "bills",
+            "components",
+            "components::rte",
+            "ocr",
+            "shared",
+            "app_assets",
+        ] {
             assert!(project_module(name));
+        }
+        for name in ["components_extra", "components_extra::rte"] {
+            assert!(!project_module(name));
         }
     }
 

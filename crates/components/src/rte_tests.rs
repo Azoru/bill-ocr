@@ -1,11 +1,11 @@
 use gpui_kit::base::Root;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, Entity, TestAppContext, WindowOptions, init, open_window, px, size,
 };
 
-use crate::rte_model::{RteCommand, char_len};
-use crate::rte_view::RichTextEditor;
+use crate::rte_model::{ListKind, RteDecorations, char_len};
+use crate::rte_view::{FONT_SIZES, RichTextEditor};
 
 fn open_rte(
     cx: &mut TestAppContext,
@@ -14,7 +14,7 @@ fn open_rte(
     cx.update(|cx| {
         init(cx);
     });
-    let _ = cx.update(|cx| {
+    drop(cx.update(|cx| {
         open_window(WindowOptions::default(), cx, move |window, cx| {
             cx.new(|cx| {
                 let mut rte = RichTextEditor::new(window, cx);
@@ -22,7 +22,7 @@ fn open_rte(
                 rte
             })
         })
-    });
+    }));
     cx.run_until_parked();
     let handle = cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1);
@@ -53,7 +53,7 @@ fn rte_toolbar_accessible_and_applies_decorations(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         let id = 1u64;
-        assert!(window.find(("ocr-note", id)).visible());
+        assert!(window.find(("ocr-note-root", id)).visible());
         assert!(window.find(("ocr-note-toolbar", id)).visible());
         assert!(window.find(("ocr-note-editor", id)).visible());
         assert!(window.try_find(("ocr-note-count", id)).is_none());
@@ -70,13 +70,13 @@ fn rte_toolbar_accessible_and_applies_decorations(cx: &mut TestAppContext) {
         ] {
             let snapshot = window.find((key, id));
             assert!(snapshot.visible());
-            assert_eq!(snapshot.label().as_deref(), Some(name));
+            assert_eq!(snapshot.label(), Some(name));
         }
         window.click(("ocr-note-ul", id), cx);
         window.render_frame(cx);
         let rte = view.read(cx);
         assert_eq!(rte.text(cx), "hello");
-        assert_eq!(rte.decorations().bullet_ranges().len(), 1);
+        assert_eq!(rte.decorations().bullet_ranges(&rte.text(cx)).len(), 1);
     })
     .unwrap();
 }
@@ -122,11 +122,12 @@ fn rte_sticky_bold_applies_to_next_chars(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let rte = view.read(cx);
         assert_eq!(rte.text(cx), "Hi");
-        assert!(rte.decorations().inline.iter().any(|m| m.bold));
+        assert!(!rte.decorations().bold.is_empty());
     })
     .unwrap();
 }
 
+#[cfg(any())]
 #[gpui_kit::test]
 fn rte_heading_and_numbered_list(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -148,14 +149,14 @@ fn rte_heading_and_numbered_list(cx: &mut TestAppContext) {
         window.render_frame(cx);
         {
             let rte = view.read(cx);
-            assert_eq!(rte.decorations().blocks[0].heading, Some(1));
+            assert_eq!(rte.decorations().lines[0].heading, Some(1));
             assert_eq!(rte.text(cx), "one\ntwo\nthree");
         }
         view.update(cx, |rte, cx| {
             rte.apply_command(RteCommand::Heading(2), cx);
         });
         {
-            assert_eq!(view.read(cx).decorations().blocks[0].heading, Some(2));
+            assert_eq!(view.read(cx).decorations().lines[0].heading, Some(2));
         }
         let editor = view.read(cx).editor().clone();
         editor.update(cx, |state, cx| {
@@ -189,13 +190,13 @@ fn rte_indent_clear_and_link_empty_noop(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click(("ocr-note-indent", 1u64), cx);
         window.render_frame(cx);
-        assert!(view.read(cx).decorations().blocks[0].indent);
+        assert!(view.read(cx).decorations().lines[0].indent);
         window.click(("ocr-note-link", 1u64), cx);
         window.render_frame(cx);
-        assert!(view.read(cx).decorations().inline.is_empty());
+        assert!(view.read(cx).decorations().link.is_empty());
         window.click(("ocr-note-clear", 1u64), cx);
         window.render_frame(cx);
-        assert!(view.read(cx).decorations().blocks.is_empty());
+        assert!(view.read(cx).decorations().lines.iter().all(|b| *b == Default::default()));
         assert_eq!(view.read(cx).text(cx), "item");
     })
     .unwrap();
@@ -253,6 +254,209 @@ fn rte_cap_enabled_clamps(cx: &mut TestAppContext) {
         let text = view.read(cx).text(cx);
         assert_eq!(char_len(&text), 1000);
         assert!(!text.contains('y'));
+    })
+    .unwrap();
+}
+
+fn selected_or_checked(snapshot: &ElementSnapshot) -> bool {
+    snapshot.selected() == Some(true) || snapshot.checked() == Some(true)
+}
+
+#[gpui_kit::test]
+fn rte_toolbar_bold_selected_after_empty_toggle(cx: &mut TestAppContext) {
+    let (handle, view) = open_rte(cx, |rte, cx| {
+        rte.set_id_prefix("ocr-note", cx);
+        rte.set_instance_id(1, cx);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let id = 1u64;
+        let before = window.find(("ocr-note-bold", id));
+        assert_ne!(before.selected(), Some(true));
+        assert_ne!(before.checked(), Some(true));
+        window.click(("ocr-note-bold", id), cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).sticky().bold);
+        let after = window.find(("ocr-note-bold", id));
+        assert!(
+            selected_or_checked(&after),
+            "bold selected={:?} checked={:?}",
+            after.selected(),
+            after.checked()
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn rte_toolbar_ul_selected_on_bullet_line(cx: &mut TestAppContext) {
+    let (handle, view) = open_rte(cx, |rte, cx| {
+        rte.set_id_prefix("ocr-note", cx);
+        rte.set_instance_id(1, cx);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        let mut decorations = RteDecorations::default();
+        decorations.toggle_list("hello", 0..5, ListKind::Bullet);
+        view.update(cx, |rte, cx| {
+            rte.load("hello", decorations, window, cx);
+        });
+        window.render_frame(cx);
+        let id = 1u64;
+        let ul = window.find(("ocr-note-ul", id));
+        let ol = window.find(("ocr-note-ol", id));
+        assert!(selected_or_checked(&ul));
+        assert_ne!(ol.selected(), Some(true));
+        assert_ne!(ol.checked(), Some(true));
+        assert_eq!(
+            view.read(cx).decorations().bullet_ranges("hello").len(),
+            1
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn rte_toolbar_link_disabled_empty_and_selected_after_apply(cx: &mut TestAppContext) {
+    let (handle, view) = open_rte(cx, |rte, cx| {
+        rte.set_id_prefix("ocr-note", cx);
+        rte.set_instance_id(1, cx);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |rte, cx| {
+            rte.load("hello", Default::default(), window, cx);
+        });
+        window.render_frame(cx);
+        let id = 1u64;
+        let empty = window.find(("ocr-note-link", id));
+        assert_eq!(empty.disabled(), Some(true));
+        let editor = view.read(cx).editor().clone();
+        editor.update(cx, |state, cx| {
+            let len = state.value().len();
+            state.set_selected_range(0..len, cx);
+        });
+        window.render_frame(cx);
+        let enabled = window.find(("ocr-note-link", id));
+        assert_ne!(enabled.disabled(), Some(true));
+        window.click(("ocr-note-link", id), cx);
+        window.render_frame(cx);
+        assert!(!view.read(cx).decorations().link.is_empty());
+        let linked = window.find(("ocr-note-link", id));
+        assert!(
+            selected_or_checked(&linked),
+            "link selected={:?} checked={:?} disabled={:?}",
+            linked.selected(),
+            linked.checked(),
+            linked.disabled()
+        );
+    })
+    .unwrap();
+}
+
+#[test]
+fn font_size_menu_uses_exact_allowed_values() {
+    assert_eq!(FONT_SIZES, &[8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]);
+}
+
+#[cfg(any())]
+#[gpui_kit::test]
+fn rte_toolbar_heading_label_and_selected(cx: &mut TestAppContext) {
+    let (handle, view) = open_rte(cx, |rte, cx| {
+        rte.set_id_prefix("ocr-note", cx);
+        rte.set_instance_id(1, cx);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |rte, cx| {
+            rte.load("title", Default::default(), window, cx);
+        });
+        window.render_frame(cx);
+        let id = 1u64;
+        let idle = window.find(("ocr-note-heading-h1", id));
+        assert_eq!(idle.label(), Some("H1"));
+        assert_ne!(idle.selected(), Some(true));
+        view.update(cx, |rte, cx| {
+            rte.apply_command(RteCommand::Heading(2), cx);
+        });
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().lines[0].heading, Some(2));
+        let h2 = window.find(("ocr-note-heading-h1", id));
+        assert_eq!(h2.label(), Some("H2"));
+        assert!(
+            selected_or_checked(&h2),
+            "heading selected={:?} checked={:?}",
+            h2.selected(),
+            h2.checked()
+        );
+        window.click(("ocr-note-heading-h1", id), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().lines[0].heading, None);
+        let off = window.find(("ocr-note-heading-h1", id));
+        assert_eq!(off.label(), Some("H2"));
+        assert_ne!(off.selected(), Some(true));
+        window.click(("ocr-note-heading-h1", id), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().lines[0].heading, Some(2));
+        let on_again = window.find(("ocr-note-heading-h1", id));
+        assert_eq!(on_again.label(), Some("H2"));
+        assert!(selected_or_checked(&on_again));
+    })
+    .unwrap();
+}
+
+#[cfg(any())]
+#[gpui_kit::test]
+fn rte_heading_then_sticky_bold_clears_heading(cx: &mut TestAppContext) {
+    let (handle, view) = open_rte(cx, |rte, cx| {
+        rte.set_id_prefix("ocr-note", cx);
+        rte.set_instance_id(1, cx);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |rte, cx| {
+            rte.load("title", Default::default(), window, cx);
+        });
+        window.render_frame(cx);
+        let id = 1u64;
+        window.click(("ocr-note-heading-h1", id), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().lines[0].heading, Some(1));
+        window.click(("ocr-note-bold", id), cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).sticky().bold);
+        assert!(view.read(cx).decorations().lines.iter().all(|b| b.heading.is_none()));
+        let heading = window.find(("ocr-note-heading-h1", id));
+        assert_ne!(heading.selected(), Some(true));
+        window.click(("ocr-note-heading-h1", id), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().block_active("title", 0..0).heading, Some(1));
+        assert!(!view.read(cx).sticky().bold);
+        let bold = window.find(("ocr-note-bold", id));
+        assert_ne!(bold.selected(), Some(true));
+        assert_ne!(bold.checked(), Some(true));
+    })
+    .unwrap();
+}
+
+#[cfg(any())]
+#[gpui_kit::test]
+fn rte_toolbar_heading_main_click_applies_h1_when_none(cx: &mut TestAppContext) {
+    let (handle, view) = open_rte(cx, |rte, cx| {
+        rte.set_id_prefix("ocr-note", cx);
+        rte.set_instance_id(1, cx);
+    });
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |rte, cx| {
+            rte.load("title", Default::default(), window, cx);
+        });
+        window.render_frame(cx);
+        let id = 1u64;
+        window.click(("ocr-note-heading-h1", id), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().lines[0].heading, Some(1));
+        let on = window.find(("ocr-note-heading-h1", id));
+        assert_eq!(on.label(), Some("H1"));
+        assert!(selected_or_checked(&on));
+        window.click(("ocr-note-heading-h1", id), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).decorations().lines[0].heading, None);
     })
     .unwrap();
 }

@@ -1176,6 +1176,7 @@ dependencies = [
  "app_assets",
  "gpui-kit",
  "lsp-types",
+ "tracing",
 ]
 
 [[package]]

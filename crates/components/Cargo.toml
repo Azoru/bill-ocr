@@ -8,6 +8,7 @@ anyhow = "1"
 app_assets.workspace = true
 gpui-kit.workspace = true
 lsp-types = "0.97"
+tracing.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

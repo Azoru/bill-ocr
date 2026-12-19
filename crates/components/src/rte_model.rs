@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 /// Optional Unicode-scalar cap. `None` means unlimited (RTE default).
 pub fn clamp_chars(text: &str, max: Option<usize>) -> String {
     match max {
@@ -43,19 +45,13 @@ pub fn insert_chars(text: &str, at: usize, chunk: &str, max: Option<usize>) -> O
 pub enum RteCommand {
     Bold,
     Italic,
-    Heading(u8),
     BulletList,
     OrderedList,
     Link,
     Strikethrough,
     IndentList,
     ClearFormatting,
-}
-
-impl RteCommand {
-    pub fn default_heading() -> Self {
-        Self::Heading(1)
-    }
+    FontSize(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -73,32 +69,22 @@ pub struct StickyStyle {
     pub strike: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct InlineMark {
-    pub range: std::ops::Range<usize>,
-    pub bold: bool,
-    pub italic: bool,
-    pub strike: bool,
-    pub link: bool,
-}
-
+/// Per-line block style. Identity is the **row index** in `RteDecorations::lines`, not a byte range.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BlockMark {
-    pub range: std::ops::Range<usize>,
-    pub heading: Option<u8>,
     pub list: ListKind,
     pub indent: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RteDecorations {
-    pub inline: Vec<InlineMark>,
-    pub blocks: Vec<BlockMark>,
+    pub bold: Vec<Range<usize>>,
+    pub italic: Vec<Range<usize>>,
+    pub strike: Vec<Range<usize>>,
+    pub link: Vec<Range<usize>>,
+    /// Source of truth for list / indent: one entry per buffer row (0, 1, …).
+    pub lines: Vec<BlockMark>,
 }
-
-/// Markdown TextView heading sizes vs body (§4.1). HighlightStyle has no font_size;
-/// callers apply these as Editor `text_size` refinements per line when an API exists.
-pub const HEADING_SIZE_RATIO: [f32; 6] = [1.8, 4.0 / 3.0, 17.0 / 15.0, 1.0, 14.0 / 15.0, 13.0 / 15.0];
 
 pub fn floor_char_boundary(s: &str, mut i: usize) -> usize {
     if i >= s.len() {
@@ -110,8 +96,8 @@ pub fn floor_char_boundary(s: &str, mut i: usize) -> usize {
     i
 }
 
-pub fn line_bounds(text: &str, offset: usize) -> std::ops::Range<usize> {
-    let offset = offset.min(text.len());
+pub fn line_bounds(text: &str, offset: usize) -> Range<usize> {
+    let offset = floor_char_boundary(text, offset.min(text.len()));
     let start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
     let end = text[offset..]
         .find('\n')
@@ -120,33 +106,59 @@ pub fn line_bounds(text: &str, offset: usize) -> std::ops::Range<usize> {
     start..end
 }
 
-pub fn lines_touched(text: &str, range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
-    let start = floor_char_boundary(text, range.start.min(text.len()));
-    let end = floor_char_boundary(text, range.end.min(text.len()));
-    let first = line_bounds(text, start).start;
-    let last = if end > start {
-        line_bounds(text, end.saturating_sub(1)).end
-    } else {
-        line_bounds(text, start).end
-    };
-    let slice = &text[first..last.min(text.len())];
-    let mut out = Vec::new();
-    let mut acc = first;
-    for line in slice.split('\n') {
-        out.push(acc..acc + line.len());
-        acc += line.len() + 1;
-    }
-    if out.is_empty() {
-        out.push(first..last);
-    }
-    out
+pub fn line_count(text: &str) -> usize {
+    text.bytes().filter(|&b| b == b'\n').count() + 1
 }
 
-fn adjust_range(
-    range: std::ops::Range<usize>,
-    edit: std::ops::Range<usize>,
-    new_len: usize,
-) -> Option<std::ops::Range<usize>> {
+pub fn row_at(text: &str, offset: usize) -> usize {
+    let offset = floor_char_boundary(text, offset.min(text.len()));
+    text[..offset].bytes().filter(|&b| b == b'\n').count()
+}
+
+pub fn line_byte_range(text: &str, row: usize) -> Range<usize> {
+    let mut start = 0;
+    let mut current = 0;
+    for (i, b) in text.bytes().enumerate() {
+        if b == b'\n' {
+            if current == row {
+                return start..i;
+            }
+            current += 1;
+            start = i + 1;
+        }
+    }
+    if current == row {
+        start..text.len()
+    } else {
+        text.len()..text.len()
+    }
+}
+
+/// Inclusive row indices covered by `range` (caret → that line; non-empty → every covered line).
+pub fn rows_touched(text: &str, range: Range<usize>) -> std::ops::RangeInclusive<usize> {
+    let start = floor_char_boundary(text, range.start.min(text.len()));
+    let end = floor_char_boundary(text, range.end.min(text.len()));
+    let first = row_at(text, start);
+    let last = if end > start {
+        row_at(text, end)
+    } else {
+        first
+    };
+    first..=last
+}
+
+fn adjust_range(range: Range<usize>, edit: Range<usize>, new_len: usize) -> Option<Range<usize>> {
+    let insert_only = edit.is_empty() && new_len > 0;
+    if insert_only {
+        let at = edit.start;
+        if at < range.start {
+            return Some(range.start + new_len..range.end + new_len);
+        }
+        if at <= range.end {
+            return Some(range.start..range.end + new_len);
+        }
+        return Some(range);
+    }
     let inserted_end = edit.start + new_len;
     if range.end <= edit.start {
         return Some(range);
@@ -175,187 +187,363 @@ fn adjust_range(
     }
 }
 
+fn union_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
+    if r.is_empty() {
+        return;
+    }
+    let mut i = 0;
+    while i < list.len() && list[i].end < r.start {
+        i += 1;
+    }
+    let from = i;
+    let mut start = r.start;
+    let mut end = r.end;
+    while i < list.len() && list[i].start <= end {
+        start = start.min(list[i].start);
+        end = end.max(list[i].end);
+        i += 1;
+    }
+    list.splice(from..i, std::iter::once(start..end));
+}
+
+fn subtract_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
+    if r.is_empty() {
+        return;
+    }
+    let mut i = 0;
+    while i < list.len() && list[i].end <= r.start {
+        i += 1;
+    }
+    let from = i;
+    let mut replacements = Vec::new();
+    while i < list.len() && list[i].start < r.end {
+        let cur = list[i].clone();
+        if cur.start < r.start {
+            replacements.push(cur.start..r.start);
+        }
+        if cur.end > r.end {
+            replacements.push(r.end..cur.end);
+        }
+        i += 1;
+    }
+    list.splice(from..i, replacements);
+}
+
+fn coalesce(list: &mut Vec<Range<usize>>) {
+    if list.len() < 2 {
+        return;
+    }
+    let mut w = 0;
+    for r in 1..list.len() {
+        if list[w].end >= list[r].start {
+            list[w].end = list[w].end.max(list[r].end);
+        } else {
+            w += 1;
+            list[w] = list[r].clone();
+        }
+    }
+    list.truncate(w + 1);
+}
+
+fn adjust_list(list: &mut Vec<Range<usize>>, edit: Range<usize>, new_len: usize) {
+    *list = list
+        .drain(..)
+        .filter_map(|range| adjust_range(range, edit.clone(), new_len))
+        .collect();
+    coalesce(list);
+}
+
+fn caret_in(list: &[Range<usize>], offset: usize) -> bool {
+    list.iter()
+        .any(|r| !r.is_empty() && r.start <= offset && offset <= r.end)
+}
+
+fn range_fully_covered(list: &[Range<usize>], range: Range<usize>) -> bool {
+    if range.is_empty() {
+        return false;
+    }
+    let mut pos = range.start;
+    for r in list {
+        if r.end <= pos {
+            continue;
+        }
+        if r.start > pos {
+            return false;
+        }
+        pos = r.end;
+        if pos >= range.end {
+            return true;
+        }
+    }
+    false
+}
+
 impl RteDecorations {
-    pub fn adjust_edit(&mut self, edit: std::ops::Range<usize>, new_len: usize) {
-        self.inline = self
-            .inline
-            .drain(..)
-            .filter_map(|mut mark| {
-                mark.range = adjust_range(mark.range, edit.clone(), new_len)?;
-                Some(mark)
-            })
-            .collect();
-        self.blocks = self
-            .blocks
-            .drain(..)
-            .filter_map(|mut mark| {
-                mark.range = adjust_range(mark.range, edit.clone(), new_len)?;
-                Some(mark)
-            })
-            .collect();
+    pub fn ensure_lines(&mut self, text: &str) {
+        let n = line_count(text);
+        if self.lines.len() < n {
+            self.lines.resize(n, BlockMark::default());
+        } else if self.lines.len() > n {
+            self.lines.truncate(n);
+        }
     }
 
-    pub fn apply_sticky(&mut self, range: std::ops::Range<usize>, sticky: StickyStyle) {
+    pub fn adjust_edit(&mut self, edit: Range<usize>, inserted: &str, old_text: &str) {
+        let new_len = inserted.len();
+        adjust_list(&mut self.bold, edit.clone(), new_len);
+        adjust_list(&mut self.italic, edit.clone(), new_len);
+        adjust_list(&mut self.strike, edit.clone(), new_len);
+        adjust_list(&mut self.link, edit.clone(), new_len);
+        self.adjust_line_rows(old_text, edit, inserted);
+    }
+
+    /// Shift/insert/remove row slots when newlines are added or removed.
+    /// Row identity is updated **before** `ensure_lines` length alignment.
+    fn adjust_line_rows(&mut self, old_text: &str, edit: Range<usize>, inserted: &str) {
+        self.ensure_lines(old_text);
+        let start = floor_char_boundary(old_text, edit.start.min(old_text.len()));
+        let end = floor_char_boundary(old_text, edit.end.min(old_text.len()));
+        let deleted = &old_text[start..end];
+        let ins_nl = bytecount_nl(inserted);
+        let del_nl = bytecount_nl(deleted);
+        if ins_nl == 0 && del_nl == 0 {
+            return;
+        }
+        let row = row_at(old_text, start);
+
+        // Merge: keep the upper line’s BlockMark; drop one slot per deleted newline.
+        for _ in 0..del_nl {
+            let idx = row + 1;
+            if idx < self.lines.len() {
+                self.lines.remove(idx);
+            }
+        }
+
+        if ins_nl > 0 {
+            let at_line_start =
+                start == 0 || old_text.as_bytes().get(start.saturating_sub(1)) == Some(&b'\n');
+            let at_line_end = start == line_bounds(old_text, start).end;
+            if at_line_end {
+                // Empty line is both start and end: treat as line-end (new default after).
+                for _ in 0..ins_nl {
+                    self.lines
+                        .insert((row + 1).min(self.lines.len()), BlockMark::default());
+                }
+            } else if at_line_start {
+                for _ in 0..ins_nl {
+                    self.lines.insert(row, BlockMark::default());
+                }
+            } else {
+                let src = self.lines.get(row).cloned().unwrap_or_default();
+                let continuation = BlockMark {
+                    list: src.list,
+                    indent: src.indent,
+                };
+                for i in 0..ins_nl {
+                    self.lines.insert(row + 1 + i, continuation.clone());
+                }
+            }
+        }
+
+        let new_count = line_count(old_text) + ins_nl - del_nl;
+        if self.lines.len() < new_count {
+            self.lines.resize(new_count, BlockMark::default());
+        } else if self.lines.len() > new_count {
+            self.lines.truncate(new_count);
+        }
+    }
+
+    pub fn apply_sticky(&mut self, range: Range<usize>, sticky: StickyStyle) {
         if range.is_empty() || !(sticky.bold || sticky.italic || sticky.strike) {
             return;
         }
-        self.inline.push(InlineMark {
-            range,
-            bold: sticky.bold,
-            italic: sticky.italic,
-            strike: sticky.strike,
-            link: false,
-        });
-    }
-
-    fn block_for_line(&mut self, line: std::ops::Range<usize>) -> &mut BlockMark {
-        if let Some(i) = self.blocks.iter().position(|b| b.range == line) {
-            return &mut self.blocks[i];
+        if sticky.bold {
+            union_interval(&mut self.bold, range.clone());
         }
-        self.blocks.push(BlockMark {
-            range: line,
-            ..Default::default()
-        });
-        self.blocks.last_mut().unwrap()
+        if sticky.italic {
+            union_interval(&mut self.italic, range.clone());
+        }
+        if sticky.strike {
+            union_interval(&mut self.strike, range);
+        }
     }
 
-    pub fn toggle_inline(&mut self, range: std::ops::Range<usize>, command: RteCommand) {
+    fn line_mut(&mut self, text: &str, row: usize) -> &mut BlockMark {
+        self.ensure_lines(text);
+        if row >= self.lines.len() {
+            self.lines.resize(row + 1, BlockMark::default());
+        }
+        &mut self.lines[row]
+    }
+
+    fn flag_mut(&mut self, command: RteCommand) -> Option<&mut Vec<Range<usize>>> {
+        match command {
+            RteCommand::Bold => Some(&mut self.bold),
+            RteCommand::Italic => Some(&mut self.italic),
+            RteCommand::Strikethrough => Some(&mut self.strike),
+            RteCommand::Link => Some(&mut self.link),
+            _ => None,
+        }
+    }
+
+    /// `toolbar_on`: selection uniformly has the flag → subtract; otherwise union.
+    pub fn toggle_inline(&mut self, range: Range<usize>, command: RteCommand, toolbar_on: bool) {
         if range.is_empty() {
             return;
         }
-        let all_on = self.inline.iter().any(|m| {
-            m.range.start <= range.start
-                && m.range.end >= range.end
-                && match command {
-                    RteCommand::Bold => m.bold,
-                    RteCommand::Italic => m.italic,
-                    RteCommand::Strikethrough => m.strike,
-                    RteCommand::Link => m.link,
-                    _ => false,
-                }
-        });
-        match command {
-            RteCommand::Bold | RteCommand::Italic | RteCommand::Strikethrough | RteCommand::Link => {
-                if all_on {
-                    for mark in &mut self.inline {
-                        if ranges_overlap(&mark.range, &range) {
-                            match command {
-                                RteCommand::Bold => mark.bold = false,
-                                RteCommand::Italic => mark.italic = false,
-                                RteCommand::Strikethrough => mark.strike = false,
-                                RteCommand::Link => mark.link = false,
-                                _ => {}
-                            }
-                        }
-                    }
-                    self.inline
-                        .retain(|m| m.bold || m.italic || m.strike || m.link);
-                } else {
-                    self.inline.push(InlineMark {
-                        range,
-                        bold: matches!(command, RteCommand::Bold),
-                        italic: matches!(command, RteCommand::Italic),
-                        strike: matches!(command, RteCommand::Strikethrough),
-                        link: matches!(command, RteCommand::Link),
-                    });
-                }
+        let Some(list) = self.flag_mut(command) else {
+            return;
+        };
+        if toolbar_on {
+            subtract_interval(list, range);
+        } else {
+            union_interval(list, range);
+        }
+    }
+
+    pub fn toggle_list(&mut self, text: &str, selection: Range<usize>, kind: ListKind) {
+        self.ensure_lines(text);
+        for row in rows_touched(text, selection) {
+            let block = self.line_mut(text, row);
+            if block.list == kind {
+                block.list = ListKind::None;
+            } else {
+                block.list = kind;
             }
-            _ => {}
         }
     }
 
-    pub fn toggle_heading(&mut self, text: &str, selection: std::ops::Range<usize>, level: u8) {
-        let level = level.clamp(1, 6);
-        for line in lines_touched(text, selection) {
-            let block = self.block_for_line(line);
-            block.heading = if block.heading == Some(level) {
-                None
-            } else {
-                Some(level)
-            };
-        }
-    }
-
-    pub fn toggle_list(&mut self, text: &str, selection: std::ops::Range<usize>, kind: ListKind) {
-        for line in lines_touched(text, selection) {
-            let block = self.block_for_line(line);
-            block.list = if block.list == kind {
-                ListKind::None
-            } else {
-                kind
-            };
-        }
-        self.prune_empty_blocks();
-    }
-
-    pub fn toggle_indent(&mut self, text: &str, selection: std::ops::Range<usize>) {
-        for line in lines_touched(text, selection) {
-            let block = self.block_for_line(line);
+    pub fn toggle_indent(&mut self, text: &str, selection: Range<usize>) {
+        self.ensure_lines(text);
+        for row in rows_touched(text, selection) {
+            let block = self.line_mut(text, row);
             block.indent = !block.indent;
         }
-        self.prune_empty_blocks();
     }
 
-    pub fn clear_range(&mut self, range: std::ops::Range<usize>) {
+    pub fn clear_range(&mut self, range: Range<usize>) {
         if range.is_empty() {
-            self.inline.clear();
-            self.blocks.clear();
+            self.bold.clear();
+            self.italic.clear();
+            self.strike.clear();
+            self.link.clear();
+            for line in &mut self.lines {
+                *line = BlockMark::default();
+            }
             return;
         }
-        self.inline.retain(|m| !ranges_overlap(&m.range, &range));
-        self.blocks.retain(|m| !ranges_overlap(&m.range, &range));
+        subtract_interval(&mut self.bold, range.clone());
+        subtract_interval(&mut self.italic, range.clone());
+        subtract_interval(&mut self.strike, range.clone());
+        subtract_interval(&mut self.link, range);
     }
 
-    fn prune_empty_blocks(&mut self) {
-        self.blocks
-            .retain(|b| b.heading.is_some() || b.list != ListKind::None || b.indent);
+    pub fn clear_range_in(&mut self, text: &str, range: Range<usize>) {
+        if range.is_empty() {
+            self.clear_range(range);
+            return;
+        }
+        self.clear_range(range.clone());
+        self.ensure_lines(text);
+        for row in rows_touched(text, range) {
+            if let Some(line) = self.lines.get_mut(row) {
+                *line = BlockMark::default();
+            }
+        }
     }
 
-    pub fn numbered_labels(&self, text: &str) -> Vec<(std::ops::Range<usize>, String)> {
-        let mut lines: Vec<_> = self
-            .blocks
-            .iter()
-            .filter(|b| b.list == ListKind::Numbered)
-            .map(|b| b.range.clone())
-            .collect();
-        lines.sort_by_key(|r| r.start);
+    pub fn numbered_labels(&self, text: &str) -> Vec<(Range<usize>, String)> {
+        let n_lines = line_count(text);
         let mut out = Vec::new();
         let mut n = 0u32;
-        let mut prev_end: Option<usize> = None;
-        for range in lines {
-            let consecutive = prev_end.is_some_and(|end| {
-                text.get(end..range.start)
-                    .is_some_and(|gap| gap == "\n" || gap.is_empty())
-            });
-            if consecutive {
+        let mut prev_numbered = false;
+        for row in 0..n_lines {
+            let numbered = self
+                .lines
+                .get(row)
+                .is_some_and(|b| b.list == ListKind::Numbered);
+            if !numbered {
+                prev_numbered = false;
+                continue;
+            }
+            if prev_numbered {
                 n += 1;
             } else {
                 n = 1;
             }
-            prev_end = Some(range.end);
-            out.push((range, format!("{n}.")));
+            prev_numbered = true;
+            out.push((line_byte_range(text, row), format!("{n}.")));
         }
         out
     }
 
     pub fn first_list_kind(&self) -> ListKind {
-        self.blocks
+        self.lines
             .first()
             .map(|b| b.list)
             .unwrap_or(ListKind::None)
     }
 
-    pub fn bullet_ranges(&self) -> Vec<std::ops::Range<usize>> {
-        self.blocks
+    pub fn bullet_ranges(&self, text: &str) -> Vec<Range<usize>> {
+        self.lines
             .iter()
-            .filter(|b| b.list == ListKind::Bullet)
-            .map(|b| b.range.clone())
+            .enumerate()
+            .filter(|(_, b)| b.list == ListKind::Bullet)
+            .map(|(row, _)| line_byte_range(text, row))
             .collect()
+    }
+
+    pub fn inline_active(&self, range: Range<usize>, sticky: StickyStyle) -> StickyStyle {
+        if range.is_empty() {
+            let offset = range.start;
+            return StickyStyle {
+                bold: sticky.bold || caret_in(&self.bold, offset),
+                italic: sticky.italic || caret_in(&self.italic, offset),
+                strike: sticky.strike || caret_in(&self.strike, offset),
+            };
+        }
+        StickyStyle {
+            bold: range_fully_covered(&self.bold, range.clone()),
+            italic: range_fully_covered(&self.italic, range.clone()),
+            strike: range_fully_covered(&self.strike, range),
+        }
+    }
+
+    pub fn link_active(&self, range: Range<usize>) -> bool {
+        if range.is_empty() {
+            caret_in(&self.link, range.start)
+        } else {
+            range_fully_covered(&self.link, range)
+        }
+    }
+
+    pub fn block_active(&self, text: &str, selection: Range<usize>) -> BlockMark {
+        let mut list: Option<ListKind> = None;
+        let mut indent: Option<bool> = None;
+        for row in rows_touched(text, selection) {
+            let block = self.lines.get(row);
+            let l = block.map(|b| b.list).unwrap_or(ListKind::None);
+            let i = block.is_some_and(|b| b.indent);
+            list = match list {
+                None => Some(l),
+                Some(prev) if prev == l => Some(prev),
+                _ => Some(ListKind::None),
+            };
+            indent = match indent {
+                None => Some(i),
+                Some(prev) if prev == i => Some(prev),
+                _ => Some(false),
+            };
+        }
+        BlockMark {
+            list: list.unwrap_or(ListKind::None),
+            indent: indent.unwrap_or(false),
+        }
     }
 }
 
-fn ranges_overlap(a: &std::ops::Range<usize>, b: &std::ops::Range<usize>) -> bool {
-    a.start < b.end && b.start < a.end
+fn bytecount_nl(s: &str) -> usize {
+    s.bytes().filter(|&b| b == b'\n').count()
 }
 
 #[cfg(test)]
@@ -363,8 +551,61 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_heading_is_h1() {
-        assert_eq!(RteCommand::default_heading(), RteCommand::Heading(1));
+    fn row_at_and_rows_touched_after_vietnamese_three_byte_char() {
+        let text = "ễ";
+        assert_eq!(text.len(), 3);
+        assert_eq!(row_at(text, 3), 0);
+        assert_eq!(row_at(text, 1), 0);
+        assert_eq!(row_at(text, 2), 0);
+        assert_eq!(*rows_touched(text, 3..3).start(), 0);
+        assert_eq!(*rows_touched(text, 0..3).end(), 0);
+        let two = "a\nễ";
+        let end = two.len();
+        assert_eq!(end, 5);
+        assert_eq!(row_at(two, end), 1);
+        assert_eq!(rows_touched(two, end..end), 1..=1);
+        assert_eq!(rows_touched(two, 2..end), 1..=1);
+        let mut d = RteDecorations::default();
+        d.toggle_list(two, 2..end, ListKind::Bullet);
+        let block = d.block_active(two, end..end);
+        assert_eq!(block.list, ListKind::Bullet);
+    }
+
+    #[test]
+    fn line_bounds_floors_offset_inside_multibyte_char() {
+        let text = "xễy";
+        assert_eq!(text.len(), 5);
+        assert_eq!(line_bounds(text, 2), 0..5);
+        assert_eq!(line_bounds(text, 3), 0..5);
+    }
+
+    #[test]
+    fn insert_and_clamp_count_unicode_scalars_not_bytes() {
+        let text = "ễễ";
+        assert_eq!(text.len(), 6);
+        assert_eq!(char_len(text), 2);
+        let out = insert_chars(text, 3, "ế", Some(3)).unwrap();
+        assert_eq!(out, "ễếễ");
+        assert_eq!(char_len(&out), 3);
+        assert_eq!(insert_chars(&out, out.len(), "a", Some(3)), None);
+        let mid = insert_chars(text, 1, "!", None).unwrap();
+        assert_eq!(mid, "!ễễ");
+        let many: String = "ễ".repeat(10);
+        assert_eq!(clamp_chars(&many, Some(3)).chars().count(), 3);
+        assert_eq!(clamp_chars(&many, Some(3)), "ễễễ");
+    }
+
+    #[test]
+    fn inline_union_subtract_uses_char_boundary_ranges_for_vietnamese() {
+        let text = "ễễễ";
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..6, RteCommand::Bold, false);
+        assert_eq!(d.bold, vec![0..6]);
+        d.toggle_inline(3..6, RteCommand::Bold, true);
+        assert_eq!(d.bold, vec![0..3]);
+        d.toggle_inline(3..9, RteCommand::Bold, false);
+        assert_eq!(d.bold, vec![0..9]);
+        assert_eq!(char_len(text), 3);
     }
 
     #[test]
@@ -396,7 +637,7 @@ mod tests {
         let mut d = RteDecorations::default();
         d.toggle_list(text, 0..2, ListKind::Bullet);
         assert_eq!(char_len(text), 2);
-        assert_eq!(d.bullet_ranges(), vec![0..2]);
+        assert_eq!(d.bullet_ranges(text), vec![0..2]);
     }
 
     #[test]
@@ -417,35 +658,23 @@ mod tests {
     }
 
     #[test]
-    fn heading_switch_replaces_level() {
-        let text = "title";
-        let mut d = RteDecorations::default();
-        d.toggle_heading(text, 0..5, 1);
-        assert_eq!(d.blocks[0].heading, Some(1));
-        d.toggle_heading(text, 0..5, 2);
-        assert_eq!(d.blocks[0].heading, Some(2));
-        d.toggle_heading(text, 0..5, 2);
-        assert_eq!(d.blocks[0].heading, None);
-    }
-
-    #[test]
     fn inline_toggle_and_clear() {
         let mut d = RteDecorations::default();
-        d.toggle_inline(0..4, RteCommand::Bold);
-        assert!(d.inline[0].bold);
-        d.toggle_inline(0..4, RteCommand::Bold);
-        assert!(d.inline.is_empty());
-        d.toggle_inline(0..4, RteCommand::Italic);
-        d.toggle_inline(0..4, RteCommand::Link);
+        d.toggle_inline(0..4, RteCommand::Bold, false);
+        assert_eq!(d.bold, vec![0..4]);
+        d.toggle_inline(0..4, RteCommand::Bold, true);
+        assert!(d.bold.is_empty());
+        d.toggle_inline(0..4, RteCommand::Italic, false);
+        d.toggle_inline(0..4, RteCommand::Link, false);
         d.clear_range(0..4);
-        assert!(d.inline.is_empty());
+        assert!(d.italic.is_empty() && d.link.is_empty());
     }
 
     #[test]
     fn link_empty_selection_is_noop() {
         let mut d = RteDecorations::default();
-        d.toggle_inline(3..3, RteCommand::Link);
-        assert!(d.inline.is_empty());
+        d.toggle_inline(3..3, RteCommand::Link, false);
+        assert!(d.link.is_empty());
     }
 
     #[test]
@@ -459,8 +688,9 @@ mod tests {
                 strike: true,
             },
         );
-        assert_eq!(d.inline[0].range, 0..3);
-        assert!(d.inline[0].bold && d.inline[0].strike);
+        assert_eq!(d.bold, vec![0..3]);
+        assert_eq!(d.strike, vec![0..3]);
+        assert!(d.italic.is_empty());
     }
 
     #[test]
@@ -468,17 +698,139 @@ mod tests {
         let text = "item";
         let mut d = RteDecorations::default();
         d.toggle_indent(text, 0..4);
-        assert!(d.blocks[0].indent);
+        assert!(d.lines[0].indent);
         assert_eq!(text, "item");
     }
 
     #[test]
-    fn heading_size_ratios_match_markdown_textview() {
-        assert!((HEADING_SIZE_RATIO[0] - 1.8).abs() < f32::EPSILON);
-        assert!((HEADING_SIZE_RATIO[1] - 4.0 / 3.0).abs() < f32::EPSILON);
-        assert!((HEADING_SIZE_RATIO[2] - 17.0 / 15.0).abs() < f32::EPSILON);
-        assert!((HEADING_SIZE_RATIO[3] - 1.0).abs() < f32::EPSILON);
-        assert!((HEADING_SIZE_RATIO[4] - 14.0 / 15.0).abs() < f32::EPSILON);
-        assert!((HEADING_SIZE_RATIO[5] - 13.0 / 15.0).abs() < f32::EPSILON);
+    fn inline_active_uses_sticky_or_marks() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..4, RteCommand::Bold, false);
+        let sticky = StickyStyle {
+            bold: false,
+            italic: true,
+            strike: false,
+        };
+        let at_caret = d.inline_active(2..2, StickyStyle::default());
+        assert!(at_caret.bold);
+        let with_sticky = d.inline_active(10..10, sticky);
+        assert!(with_sticky.italic && !with_sticky.bold);
+        d.toggle_inline(0..4, RteCommand::Link, false);
+        assert!(d.link_active(0..4));
+        assert!(!d.link_active(8..8));
+    }
+
+    #[test]
+    fn block_active_reads_line_marks() {
+        let text = "ab\ncd";
+        let mut d = RteDecorations::default();
+        d.toggle_list(text, 0..2, ListKind::Bullet);
+        let first = d.block_active(text, 1..1);
+        assert_eq!(first.list, ListKind::Bullet);
+        let second = d.block_active(text, 4..4);
+        assert_eq!(second.list, ListKind::None);
+    }
+
+    #[test]
+    fn bold_and_list_together_without_heading() {
+        let text = "hello";
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..5, RteCommand::Bold, false);
+        d.toggle_list(text, 0..5, ListKind::Bullet);
+        assert_eq!(d.bold, vec![0..5]);
+        assert_eq!(d.lines[0].list, ListKind::Bullet);
+    }
+
+    #[test]
+    fn bullet_and_numbered_remain_exclusive() {
+        let text = "hello";
+        let mut d = RteDecorations::default();
+        d.toggle_list(text, 0..5, ListKind::Bullet);
+        d.toggle_list(text, 0..5, ListKind::Numbered);
+        assert_eq!(d.lines[0].list, ListKind::Numbered);
+        assert_eq!(d.bullet_ranges(text).len(), 0);
+    }
+
+    #[test]
+    fn mid_line_split_copies_list_and_indent() {
+        let text = "hello";
+        let mut d = RteDecorations::default();
+        d.toggle_list(text, 0..5, ListKind::Bullet);
+        d.toggle_indent(text, 0..5);
+        d.adjust_edit(3..3, "\n", text);
+        assert_eq!(d.lines.len(), 2);
+        assert_eq!(d.lines[0].list, ListKind::Bullet);
+        assert_eq!(d.lines[1].list, ListKind::Bullet);
+        assert!(d.lines[0].indent && d.lines[1].indent);
+    }
+
+    #[test]
+    fn empty_lines_are_first_class_slots() {
+        let text = "a\n\nb";
+        let mut d = RteDecorations::default();
+        d.ensure_lines(text);
+        assert_eq!(line_count(text), 3);
+        assert_eq!(d.lines.len(), 3);
+        d.toggle_list(text, 2..2, ListKind::Bullet);
+        assert_eq!(d.lines[1].list, ListKind::Bullet);
+        assert_eq!(d.bullet_ranges(text), vec![2..2]);
+    }
+
+    #[test]
+    fn union_overlapping_same_flag_is_one_interval() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..4, RteCommand::Bold, false);
+        d.toggle_inline(2..6, RteCommand::Bold, false);
+        assert_eq!(d.bold, vec![0..6]);
+    }
+
+    #[test]
+    fn union_abutting_merges() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..2, RteCommand::Bold, false);
+        d.toggle_inline(2..4, RteCommand::Bold, false);
+        assert_eq!(d.bold, vec![0..4]);
+    }
+
+    #[test]
+    fn subtract_hole_from_uniform_run() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..4, RteCommand::Bold, false);
+        d.toggle_inline(1..2, RteCommand::Bold, true);
+        assert_eq!(d.bold, vec![0..1, 2..4]);
+    }
+
+    #[test]
+    fn mixed_selection_toolbar_off_unions_gaps() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..2, RteCommand::Bold, false);
+        d.toggle_inline(4..6, RteCommand::Bold, false);
+        d.toggle_inline(0..6, RteCommand::Bold, false);
+        assert_eq!(d.bold, vec![0..6]);
+    }
+
+    #[test]
+    fn mixed_selection_is_not_uniform() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..2, RteCommand::Bold, false);
+        d.toggle_inline(4..6, RteCommand::Bold, false);
+        assert!(!d.inline_active(0..6, StickyStyle::default()).bold);
+    }
+
+    #[test]
+    fn insert_at_run_end_grows_the_run() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..4, RteCommand::Bold, false);
+        d.adjust_edit(4..4, "xx", "abcd");
+        assert_eq!(d.bold, vec![0..6]);
+    }
+
+    #[test]
+    fn different_flags_may_overlap() {
+        let mut d = RteDecorations::default();
+        d.toggle_inline(0..4, RteCommand::Bold, false);
+        d.toggle_inline(2..6, RteCommand::Italic, false);
+        assert_eq!(d.bold, vec![0..4]);
+        assert_eq!(d.italic, vec![2..6]);
     }
 }

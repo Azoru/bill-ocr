@@ -2,4 +2,5 @@
 rustflags = ["-C", "target-feature=+crt-static"]
 
 [env]
+RUST_LOG = "info,components=debug"
 WORKSPACE_ASSETS_DIR = { value = "assets", relative = true }

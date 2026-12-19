@@ -355,19 +355,19 @@ impl Render for BillView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(
-                        Button::new("open-image-dialog")
-                            .primary()
-                            .label("Mở ảnh")
-                            .on_click({
-                                let this = this.clone();
-                                move |_, _, cx| {
-                                    let _ = this.update(cx, |view, cx| {
-                                        view.prompt_open_images(cx);
-                                    });
-                                }
-                            }),
-                    )
+                    // .child(
+                    //     Button::new("open-image-dialog")
+                    //         .primary()
+                    //         .label("Mở ảnh")
+                    //         .on_click({
+                    //             let this = this.clone();
+                    //             move |_, _, cx| {
+                    //                 let _ = this.update(cx, |view, cx| {
+                    //                     view.prompt_open_images(cx);
+                    //                 });
+                    //             }
+                    //         }),
+                    // )
                     .child(
                         div().id("ocr-attachment").test_support().child(
                             Attachment::new()
