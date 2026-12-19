@@ -41,7 +41,7 @@ fn note_on_ocr_with_count_and_toolbar(cx: &mut TestAppContext) {
     let id = view.read_with(cx, |v, _| v.selected_bill_id().unwrap().raw());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find(("ocr-note", id)).visible());
+        assert!(window.find(("ocr-note-root", id)).visible());
         assert!(window.find(("ocr-note-toolbar", id)).visible());
         assert!(window.find(("ocr-note-count", id)).visible());
         assert!(window.find(("ocr-note-editor", id)).visible());
@@ -49,7 +49,7 @@ fn note_on_ocr_with_count_and_toolbar(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let bill = view.read(cx).selected_bill().unwrap();
         assert_eq!(bill.note(), "hello");
-        assert_eq!(bill.note_decorations().bullet_ranges().len(), 1);
+        assert_eq!(bill.note_decorations().bullet_ranges(bill.note()).len(), 1);
     })
     .unwrap();
 }

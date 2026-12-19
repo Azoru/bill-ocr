@@ -1,5 +1,5 @@
 pub use components::{
-    BlockMark, HEADING_SIZE_RATIO, InlineMark, ListKind, RteCommand as NoteCommand, RteDecorations as NoteDecorations,
+    BlockMark, ListKind, RteCommand as NoteCommand, RteDecorations as NoteDecorations,
     StickyStyle, char_len as note_char_len, clamp_chars, insert_chars,
 };
 
@@ -23,15 +23,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_heading_is_h1() {
-        assert_eq!(NoteCommand::default_heading(), NoteCommand::Heading(1));
-    }
-
-    #[test]
     fn clamp_refuses_chars_past_1000() {
         let full: String = "a".repeat(NOTE_MAX_CHARS);
         assert_eq!(note_char_len(&full), 1000);
         assert_eq!(insert_note(&full, full.len(), "x"), None);
         assert_eq!(clamp_note(&(full.clone() + "zzz")).chars().count(), 1000);
+    }
+
+    #[test]
+    fn note_cap_counts_vietnamese_scalars_not_bytes() {
+        let full: String = "ễ".repeat(NOTE_MAX_CHARS);
+        assert_eq!(full.len(), NOTE_MAX_CHARS * 3);
+        assert_eq!(note_char_len(&full), 1000);
+        assert_eq!(insert_note(&full, full.len(), "ế"), None);
+        assert_eq!(clamp_note(&(full.clone() + "ễ")).chars().count(), 1000);
+        let two = "ễễ";
+        let out = insert_note(two, 3, "a").unwrap();
+        assert_eq!(out, "ễaễ");
+        let mid = insert_note(two, 1, "!").unwrap();
+        assert_eq!(mid, "!ễễ");
     }
 }

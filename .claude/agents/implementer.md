@@ -19,7 +19,7 @@ You implement **one assigned task ID** (or an explicit small group the coordinat
 - Touch **only** files needed for the assigned IDs. No drive-by refactors.
 - Do not implement `blocked` tasks. Do not fill design gaps.
 - Do not edit `docs/design.md` unless the coordinator asked.
-- Do not set a task to `done` in `docs/tasks.md`. The coordinator does that after review **and** tests pass.
+- Do not set a task to `done` in `docs/tasks.md`. The coordinator does that after review, tests pass, **and** Clippy is clean.
 - You **may** set the assigned task to a working note in the report; never mark `done`.
 
 ## Tests (required)
@@ -31,6 +31,7 @@ Follow CLAUDE.md **Testing and review** and https://gpui-kit.com/docs/test/ — 
 - After `update_window`, `run_until_parked` is not a timer wait; use `wait_for` outside `update_window`. Do not poll tasks with `Waker::noop`.
 - Cover success path and design edges (e.g. 1000-char note cap).
 - Run `cargo test -p <crate>`. **If tests fail, fix them.** Compilation is not enough.
+- After tests pass, always run `cargo clippy -p <crate> --all-targets -- -D warnings` on **every** crate you touched. **Fix every Clippy error.** Work is not complete until Clippy exits 0. Report the Clippy command and result in the deliverable.
 
 ## GPUI
 
@@ -41,7 +42,8 @@ Follow CLAUDE.md: Root once per window, no context retained past the call, `Rend
 1. Task IDs implemented.
 2. Files changed.
 3. Test command and result (pass/fail, names).
-4. Design clauses covered.
-5. Anything still blocked or unspecified — list, do not guess.
+4. Clippy command (`cargo clippy -p <crate> --all-targets -- -D warnings`) and result. Incomplete if Clippy is not 0.
+5. Design clauses covered.
+6. Anything still blocked or unspecified — list, do not guess.
 
 If the assignment cannot be done without a §12 gap, stop and report that. Do not invent.

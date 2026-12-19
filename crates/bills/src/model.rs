@@ -264,7 +264,7 @@ mod tests {
         let mut bill = Bill::new(BillId(1));
         bill.set_note("hello");
         bill.note_decorations_mut()
-            .toggle_inline(0..5, crate::note::NoteCommand::Bold);
+            .toggle_inline(0..5, crate::note::NoteCommand::Bold, false);
         assert_eq!(bill.note(), "hello");
     }
 

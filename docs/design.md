@@ -114,7 +114,7 @@ Cả ba cách:
 
 | Lệnh | Hành vi |
 | --- | --- |
-| Đậm, nghiêng, gạch ngang | Text style theo **range** đã bôi; **toggle**. Không bôi: style dính cho **ký tự gõ sau đó** (tự hiện thực trên Editor). |
+| Đậm, nghiêng, gạch ngang | Text style theo **range** đã bôi; **toggle theo state toolbar** (on→subtract cả selection, off→union cả selection, kể cả khe plain). Không bôi: style dính cho **ký tự gõ sau đó**. Interval cùng cờ **rời, không kề, O(n)** — chi tiết `docs/rte-inline.md`. |
 | Hyperlink | Tạm thời toggle text style theo range giống đậm/nghiêng. Không bôi: **không làm gì**. |
 | Tiêu đề H1–H6 | Text style **cả dòng**; một dòng một cấp; bấm cấp khác **đổi cấp**. Cỡ chữ theo tỉ lệ Markdown `TextView`: H1 1.8×, H2 4/3×, H3 17/15×, H4 1×, H5 14/15×, H6 13/15× body. Cơ chế API: chọn trong Editor/GPUI Kit. Nút mặc định **H1**. |
 | Danh sách dấu đầu dòng | Cả dòng; **toggle**; prefix **decoration/icon** `•` (không chèn text). |
