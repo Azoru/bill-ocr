@@ -22,7 +22,15 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::commands::{open_bill, session_shows_carousel};
+use crate::commands::{is_readable_image_path, open_bill, session_shows_carousel};
+
+/// Events emitted by the OCR bill view for app-level effects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BillViewEvent {
+    ImageRejected { path: String },
+}
+
+impl EventEmitter<BillViewEvent> for BillView {}
 use crate::model::{Bill, BillId, BillWorkspace};
 use crate::note::{NOTE_MAX_CHARS, NoteCommand, NoteDecorations, StickyStyle};
 
@@ -119,6 +127,12 @@ impl BillView {
             let Some(text) = path.to_str() else {
                 continue;
             };
+            if !is_readable_image_path(text) {
+                cx.emit(BillViewEvent::ImageRejected {
+                    path: text.to_owned(),
+                });
+                continue;
+            }
             if let Some(id) = open_bill(&mut self.workspace, text) {
                 self.selected_bill_id = Some(id);
                 added += 1;
