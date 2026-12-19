@@ -4,7 +4,7 @@ pub mod history;
 pub mod model;
 pub mod note;
 
-pub use bill_view::BillView;
+pub use bill_view::{BillView, BillViewEvent};
 pub use commands::{accepts_image_path, open_bill, session_shows_carousel};
 pub use history::{
     HistoryLayout, HistoryView, filter_sessions_by_name, last_committed_ocr_text,
