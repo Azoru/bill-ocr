@@ -2,7 +2,8 @@ use crate::appearance::{
     appearance, appearance_settings, apply_theme, ensure_appearance, ThemePreference,
 };
 use app_assets::IconName;
-use bills::{BillView, HistoryView};
+use bills::{BillView, BillViewEvent, HistoryView};
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::{
     Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
     button::{Button, ButtonVariants as _},
@@ -42,9 +43,24 @@ pub struct AppShell {
 impl AppShell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         ensure_appearance(cx);
+        let ocr = cx.new(|cx| BillView::new(window, cx));
+        let notification_window = window.window_handle();
+        let _ = cx.subscribe(&ocr, move |_shell, _view, event: &BillViewEvent, cx| {
+            let BillViewEvent::ImageRejected { path } = event;
+            let path = path.clone();
+            let _ = notification_window.update(cx, move |_, window, cx| {
+                window.push_notification(
+                    gpui_kit::component::notification::Notification::error(
+                        format!("Không thể mở ảnh: {path}"),
+                    )
+                    .title("Ảnh không hợp lệ"),
+                    cx,
+                );
+            });
+        });
         Self {
             screen: AppScreen::Ocr,
-            ocr: cx.new(|cx| BillView::new(window, cx)),
+            ocr,
             history: cx.new(|cx| HistoryView::new(window, cx)),
             appearance_sub: None,
         }

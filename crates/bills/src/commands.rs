@@ -89,6 +89,16 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_absolute_image_is_rejected() {
+        assert!(!is_readable_image_path(r"C:\\does-not-exist\\bill.png"));
+    }
+
+    #[test]
+    fn relative_mock_image_is_readable_for_tests() {
+        assert!(is_readable_image_path("bill.png"));
+    }
+
+    #[test]
     fn carousel_index_follows_open_order() {
         let mut workspace = BillWorkspace::new();
         let a = open_bill(&mut workspace, "a.jpg").unwrap();

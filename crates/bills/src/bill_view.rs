@@ -379,7 +379,8 @@ impl Render for BillView {
                     //         }),
                     // )
                     .child(
-                        AttachmentGroup::new("ocr-attachments")
+                        div().id("ocr-attachment").test_support().child(
+                            AttachmentGroup::new("ocr-attachments")
                             .track_scroll(&self.attachment_scroll)
                             .children(
                                 self.workspace
@@ -420,6 +421,7 @@ impl Render for BillView {
                                         }
                                     }),
                             ),
+                        ),
                     ),
             )
             .child(
