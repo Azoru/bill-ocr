@@ -4,6 +4,7 @@ members = [
     "crates/app", "crates/app_assets",
     "crates/bills",
     "crates/components",
+    "crates/experiments",
     "crates/heroicons-cli",
     "crates/ocr",
     "crates/shared",
