@@ -89,6 +89,7 @@ Cả ba cách:
 - Đơn vị danh sách / lịch sử: **session**, không phải từng bill lẻ.
 - Một session chứa **nhiều bill**.
 - Nhiều bill trong session: **Carousel**.
+- Carousel màn OCR phải giữ đúng mẫu bố cục đã xác minh: một hàng `h_flex` `w_full`/`items_center`/`gap_4` với ba slot `flex_1` bằng nhau; slot trước căn phải, slot nội dung chứa Carousel, slot sau căn trái. Chỉ một sai lệch nhỏ cũng có thể làm căn chỉnh UI sai hoàn toàn.
 
 ### Luồng OCR
 

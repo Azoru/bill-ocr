@@ -1,6 +1,6 @@
 pub use components::{
-    BlockMark, ListKind, RteCommand as NoteCommand, RteDecorations as NoteDecorations,
-    StickyStyle, char_len as note_char_len, clamp_chars, insert_chars,
+    BlockMark, ListKind, RteCommand as NoteCommand, RteDecorations as NoteDecorations, StickyStyle,
+    char_len as note_char_len, clamp_chars, insert_chars,
 };
 
 /// Design §4.1: maximum note length in Unicode scalar values.

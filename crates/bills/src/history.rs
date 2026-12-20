@@ -17,7 +17,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use ocr::{complete_loaded, OcrResult};
+use ocr::{OcrResult, complete_loaded};
 
 use crate::commands::{open_bill, session_shows_carousel};
 use crate::model::{Bill, BillId, BillWorkspace, Session, SessionId};
@@ -48,9 +48,7 @@ pub fn filter_sessions_by_name<'a>(
     sessions
         .into_iter()
         .filter(|session| !session.is_empty())
-        .filter(|session| {
-            q.is_empty() || session_display_name(session).to_lowercase().contains(&q)
-        })
+        .filter(|session| q.is_empty() || session_display_name(session).to_lowercase().contains(&q))
         .collect()
 }
 
@@ -182,7 +180,12 @@ impl HistoryView {
         self.search.read(cx).value().to_string()
     }
 
-    pub fn set_search(&mut self, query: impl Into<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_search(
+        &mut self,
+        query: impl Into<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let query = query.into();
         self.search.update(cx, |input, cx| {
             input.set_value(query, window, cx);
@@ -268,7 +271,10 @@ impl HistoryView {
     }
 }
 
-fn history_result_panel(session: Option<&Session>, carousel: &Entity<CarouselState>) -> impl IntoElement {
+fn history_result_panel(
+    session: Option<&Session>,
+    carousel: &Entity<CarouselState>,
+) -> impl IntoElement {
     let loading = session.is_some_and(session_ocr_is_loading);
     let committed = session.and_then(last_committed_ocr_text);
     let slides: Vec<(u64, String)> = session
@@ -289,33 +295,23 @@ fn history_result_panel(session: Option<&Session>, carousel: &Entity<CarouselSta
         .gap_2()
         .when(show_carousel, |el| {
             el.child(
-                div()
-                    .id("history-carousel")
-                    .test_support()
-                    .w_full()
-                    .child(
-                        Carousel::new("history-carousel-root", carousel)
-                            .accessibility_label("Hóa đơn trong phiên")
-                            .w_full()
-                            .child(
-                                CarouselContent::new(carousel).children(
-                                    slides.iter().enumerate().map(|(index, (id, path))| {
-                                        let name = Path::new(path)
-                                            .file_name()
-                                            .and_then(|n| n.to_str())
-                                            .unwrap_or(path);
-                                        CarouselItem::new(
-                                            ("history-carousel-item", *id),
-                                            index,
-                                            carousel,
-                                        )
-                                        .child(Label::new(name.to_string()))
-                                    }),
-                                ),
-                            )
-                            .child(CarouselPrevious::new(carousel))
-                            .child(CarouselNext::new(carousel)),
-                    ),
+                div().id("history-carousel").test_support().w_full().child(
+                    Carousel::new("history-carousel-root", carousel)
+                        .accessibility_label("Hóa đơn trong phiên")
+                        .w_full()
+                        .child(CarouselContent::new(carousel).children(
+                            slides.iter().enumerate().map(|(index, (id, path))| {
+                                let name = Path::new(path)
+                                    .file_name()
+                                    .and_then(|n| n.to_str())
+                                    .unwrap_or(path);
+                                CarouselItem::new(("history-carousel-item", *id), index, carousel)
+                                    .child(Label::new(name.to_string()))
+                            }),
+                        ))
+                        .child(CarouselPrevious::new(carousel))
+                        .child(CarouselNext::new(carousel)),
+                ),
             )
         })
         .map(|el| {
@@ -370,11 +366,7 @@ impl Render for HistoryView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(
-                        Input::new(&self.search)
-                            .id("history-search")
-                            .w_full(),
-                    )
+                    .child(Input::new(&self.search).id("history-search").w_full())
                     .child(
                         Button::new("history-layout-list")
                             .ghost()
@@ -462,9 +454,8 @@ impl Render for HistoryView {
                                     )
                                     .children(sessions.iter().map(|(id, name, summary, _)| {
                                         let sid = *id;
-                                        let summary = summary
-                                            .clone()
-                                            .unwrap_or_else(|| "—".to_string());
+                                        let summary =
+                                            summary.clone().unwrap_or_else(|| "—".to_string());
                                         h_flex()
                                             .id(("history-session", sid.raw()))
                                             .test_support()
@@ -485,8 +476,8 @@ impl Render for HistoryView {
                         HistoryLayout::LargeIcon => div()
                             .id("history-icons")
                             .test_support()
-                            .child(h_flex().gap_3().flex_wrap().children(
-                                sessions.iter().map(|(id, name, _, _)| {
+                            .child(h_flex().gap_3().flex_wrap().children(sessions.iter().map(
+                                |(id, name, _, _)| {
                                     let sid = *id;
                                     let path = self
                                         .workspace
@@ -515,8 +506,8 @@ impl Render for HistoryView {
                                                 .object_fit(ObjectFit::Contain),
                                         )
                                         .child(Label::new(name.clone()))
-                                }),
-                            ))
+                                },
+                            )))
                             .into_any_element(),
                     }),
             )
@@ -529,6 +520,9 @@ impl Render for HistoryView {
                         .object_fit(ObjectFit::Contain),
                 )
             })
-            .child(history_result_panel(self.selected_session(), &self.carousel))
+            .child(history_result_panel(
+                self.selected_session(),
+                &self.carousel,
+            ))
     }
 }

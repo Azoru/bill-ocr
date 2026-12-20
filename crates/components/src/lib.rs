@@ -7,8 +7,8 @@ mod rte_tests;
 mod tests;
 
 pub use rte_model::{
-    BlockMark, ListKind, RteCommand, RteDecorations, StickyStyle,
-    char_len, clamp_chars, insert_chars,
+    BlockMark, ListKind, RteCommand, RteDecorations, StickyStyle, char_len, clamp_chars,
+    insert_chars,
 };
 pub use rte_view::{RichTextEditor, RichTextEditorEvent};
 

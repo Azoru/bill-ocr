@@ -122,11 +122,7 @@ pub fn apply_theme(cx: &mut App) {
             let handle = cx.windows().first().copied();
             if let Some(handle) = handle {
                 let _ = cx.update_window(handle, |_, window, cx| {
-                    Theme::change(
-                        ThemeMode::from(window.appearance()),
-                        Some(window),
-                        cx,
-                    );
+                    Theme::change(ThemeMode::from(window.appearance()), Some(window), cx);
                 });
             } else {
                 Theme::change(ThemeMode::Light, None, cx);
@@ -159,63 +155,59 @@ pub fn appearance_settings(cx: &App) -> impl IntoElement {
                 .default_open(true)
                 .resettable(false)
                 .group(
-                    SettingGroup::new()
-                        .title("Chủ đề")
-                        .item(
-                            SettingItem::new(
-                                "Chủ đề",
-                                SettingField::dropdown(
-                                    ThemePreference::ALL
-                                        .iter()
-                                        .map(|m| {
-                                            (
-                                                SharedString::from(m.value_key()),
-                                                SharedString::from(m.label_vi()),
-                                            )
-                                        })
-                                        .collect(),
-                                    |cx| SharedString::from(appearance(cx).theme.value_key()),
-                                    |value, cx| {
-                                        set_theme_preference(
-                                            ThemePreference::from_value_key(value.as_ref()),
-                                            cx,
-                                        );
-                                    },
-                                )
-                                .default_value(SharedString::from(
-                                    ThemePreference::default().value_key(),
-                                )),
+                    SettingGroup::new().title("Chủ đề").item(
+                        SettingItem::new(
+                            "Chủ đề",
+                            SettingField::dropdown(
+                                ThemePreference::ALL
+                                    .iter()
+                                    .map(|m| {
+                                        (
+                                            SharedString::from(m.value_key()),
+                                            SharedString::from(m.label_vi()),
+                                        )
+                                    })
+                                    .collect(),
+                                |cx| SharedString::from(appearance(cx).theme.value_key()),
+                                |value, cx| {
+                                    set_theme_preference(
+                                        ThemePreference::from_value_key(value.as_ref()),
+                                        cx,
+                                    );
+                                },
                             )
-                            .id("setting-theme")
-                            .keywords(["sáng", "tối", "auto", "hệ thống"]),
-                        ),
+                            .default_value(SharedString::from(
+                                ThemePreference::default().value_key(),
+                            )),
+                        )
+                        .id("setting-theme")
+                        .keywords(["sáng", "tối", "auto", "hệ thống"]),
+                    ),
                 )
                 .group(
-                    SettingGroup::new()
-                        .title("Mật độ")
-                        .item(
-                            SettingItem::new(
-                                "Mật độ",
-                                SettingField::dropdown(
-                                    Density::ALL
-                                        .iter()
-                                        .map(|d| {
-                                            (
-                                                SharedString::from(d.value_key()),
-                                                SharedString::from(d.label_vi()),
-                                            )
-                                        })
-                                        .collect(),
-                                    |cx| SharedString::from(appearance(cx).density.value_key()),
-                                    |value, cx| {
-                                        set_density(Density::from_value_key(value.as_ref()), cx);
-                                    },
-                                )
-                                .default_value(SharedString::from(Density::default().value_key())),
+                    SettingGroup::new().title("Mật độ").item(
+                        SettingItem::new(
+                            "Mật độ",
+                            SettingField::dropdown(
+                                Density::ALL
+                                    .iter()
+                                    .map(|d| {
+                                        (
+                                            SharedString::from(d.value_key()),
+                                            SharedString::from(d.label_vi()),
+                                        )
+                                    })
+                                    .collect(),
+                                |cx| SharedString::from(appearance(cx).density.value_key()),
+                                |value, cx| {
+                                    set_density(Density::from_value_key(value.as_ref()), cx);
+                                },
                             )
-                            .id("setting-density")
-                            .keywords(["compact", "thoáng"]),
-                        ),
+                            .default_value(SharedString::from(Density::default().value_key())),
+                        )
+                        .id("setting-density")
+                        .keywords(["compact", "thoáng"]),
+                    ),
                 ),
         )
 }
@@ -229,7 +221,9 @@ mod tests {
     use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
     use gpui_kit::{AppContext as _, TestAppContext, WindowAppearance, init, px, size};
 
-    fn open_shell(cx: &mut TestAppContext) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
+    fn open_shell(
+        cx: &mut TestAppContext,
+    ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
         cx.update(|cx| {
             init(cx);
         });

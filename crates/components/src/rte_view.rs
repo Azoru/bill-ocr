@@ -4,14 +4,11 @@ use std::rc::Rc;
 use app_assets::{AppIcon, IconName};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{
-    ActiveTheme as _,
-    Disableable as _,
-    Icon,
-    Selectable as _,
+    ActiveTheme as _, Disableable as _, Icon, Selectable as _,
     button::{Button, ButtonVariants as _, DropdownButton, Toggle, ToggleVariants as _},
     h_flex,
     input::{
-        Editor, EditorState, GutterStyle, InputEditsEvent, InputEvent, InlayHintProvider,
+        Editor, EditorState, GutterStyle, InlayHintProvider, InputEditsEvent, InputEvent,
         LineDecoration, LineDecorationCollection, LineDecorationProvider, Rope, TextDecoration,
         TextDecorationCollection,
     },
@@ -24,7 +21,9 @@ use gpui_kit::*;
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel, Position};
 
 use crate::IconButton;
-use crate::rte_model::{ListKind, RteCommand, RteDecorations, StickyStyle, char_len, clamp_chars, line_byte_range};
+use crate::rte_model::{
+    ListKind, RteCommand, RteDecorations, StickyStyle, char_len, clamp_chars, line_byte_range,
+};
 
 type RteOnCommand = Rc<dyn Fn(RteCommand, &mut Window, &mut App) + 'static>;
 
@@ -195,7 +194,11 @@ impl RichTextEditor {
         cx.notify();
     }
 
-    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
         self.placeholder = placeholder.into();
         cx.notify();
     }
@@ -265,7 +268,10 @@ impl RichTextEditor {
         }
         let text = self.editor.read(cx).value().to_string();
         match command {
-            RteCommand::Bold | RteCommand::Italic | RteCommand::Strikethrough | RteCommand::Link => {
+            RteCommand::Bold
+            | RteCommand::Italic
+            | RteCommand::Strikethrough
+            | RteCommand::Link => {
                 let toolbar_on = match command {
                     RteCommand::Bold => self.toolbar.bold,
                     RteCommand::Italic => self.toolbar.italic,
@@ -273,11 +279,13 @@ impl RichTextEditor {
                     RteCommand::Link => self.toolbar.link,
                     _ => false,
                 };
-                self.decorations.toggle_inline(range.clone(), command, toolbar_on);
+                self.decorations
+                    .toggle_inline(range.clone(), command, toolbar_on);
             }
             RteCommand::BulletList => self.decorations.toggle_list(&text, range, ListKind::Bullet),
             RteCommand::OrderedList => {
-                self.decorations.toggle_list(&text, range, ListKind::Numbered)
+                self.decorations
+                    .toggle_list(&text, range, ListKind::Numbered)
             }
             RteCommand::IndentList => self.decorations.toggle_indent(&text, range),
             RteCommand::ClearFormatting => {
@@ -418,7 +426,8 @@ impl RichTextEditor {
                 .get(edit.start_byte..edit.new_end_byte)
                 .unwrap_or("")
                 .to_string();
-            self.decorations.adjust_edit(range.clone(), &inserted, &shadow);
+            self.decorations
+                .adjust_edit(range.clone(), &inserted, &shadow);
             if !inserted.is_empty() {
                 self.decorations
                     .apply_sticky(edit.start_byte..edit.new_end_byte, sticky);
@@ -576,8 +585,7 @@ impl Render for RichTextEditor {
                                     .h(rems(10.))
                                     .aria_label(self.placeholder.clone())
                                     .gutter_style(GutterStyle::default().with_gap(rems(0.))),
-                            )
-                        ,
+                            ),
                     )
                     .when_some(cap, |el, max| {
                         el.child(
@@ -588,9 +596,14 @@ impl Render for RichTextEditor {
                                 .right_2()
                                 .w_full()
                                 .test_support()
-                                .child(Label::new(format!("{count}/{max}")).text_right().text_sm().text_color(cx.theme().muted_foreground)),
+                                .child(
+                                    Label::new(format!("{count}/{max}"))
+                                        .text_right()
+                                        .text_sm()
+                                        .text_color(cx.theme().muted_foreground),
+                                ),
                         )
-                    })
+                    }),
             )
     }
 }

@@ -1,8 +1,9 @@
 use crate::appearance::{
-    appearance, appearance_settings, apply_theme, ensure_appearance, ThemePreference,
+    ThemePreference, appearance, appearance_settings, apply_theme, ensure_appearance,
 };
 use app_assets::IconName;
 use bills::{BillView, BillViewEvent, HistoryView};
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::{
     Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
@@ -12,7 +13,6 @@ use gpui_kit::component::{
     resizable_panel,
     sidebar::{Sidebar, SidebarCollapsible, SidebarFooter, SidebarMenu, SidebarMenuItem},
 };
-use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::*;
 
 /// Thanh tiêu đề tiếng Việt (A3). Không bo góc cửa sổ ở đây (A4 blocked).
@@ -50,9 +50,9 @@ impl AppShell {
             let path = path.clone();
             let _ = notification_window.update(cx, move |_, window, cx| {
                 window.push_notification(
-                    gpui_kit::component::notification::Notification::error(
-                        format!("Không thể mở ảnh: {path}"),
-                    )
+                    gpui_kit::component::notification::Notification::error(format!(
+                        "Không thể mở ảnh: {path}"
+                    ))
                     .title("Ảnh không hợp lệ"),
                     cx,
                 );
@@ -74,11 +74,7 @@ impl AppShell {
                     return;
                 }
                 if appearance(cx).theme == ThemePreference::Auto {
-                    Theme::change(
-                        ThemeMode::from(window.appearance()),
-                        Some(window),
-                        cx,
-                    );
+                    Theme::change(ThemeMode::from(window.appearance()), Some(window), cx);
                 }
             }
         }));
@@ -231,31 +227,27 @@ impl Render for AppShell {
 fn ocr_page(ocr: Entity<BillView>) -> AnyElement {
     h_resizable("ocr-split")
         .child(
-            resizable_panel()
-                .size(OCR_IMAGE_PANE_INITIAL)
-                .child(
-                    div()
-                        .id("ocr-image-pane")
-                        .test_support()
-                        .size_full()
-                        .min_w_0()
-                        .min_h_0()
-                        .p_4()
-                        .child(ocr),
-                ),
+            resizable_panel().size(OCR_IMAGE_PANE_INITIAL).child(
+                div()
+                    .id("ocr-image-pane")
+                    .test_support()
+                    .size_full()
+                    .min_w_0()
+                    .min_h_0()
+                    .p_4()
+                    .child(ocr),
+            ),
         )
         .child(
-            resizable_panel()
-                .size(OCR_PREVIEW_PANE_INITIAL)
-                .child(
-                    div()
-                        .id("ocr-preview-pane")
-                        .test_support()
-                        .size_full()
-                        .min_w_0()
-                        .p_4()
-                        .child(Label::new("Xem trước kết quả")),
-                ),
+            resizable_panel().size(OCR_PREVIEW_PANE_INITIAL).child(
+                div()
+                    .id("ocr-preview-pane")
+                    .test_support()
+                    .size_full()
+                    .min_w_0()
+                    .p_4()
+                    .child(Label::new("Xem trước kết quả")),
+            ),
         )
         .into_any_element()
 }
@@ -285,10 +277,7 @@ pub fn app_window_options() -> WindowOptions {
 
 /// Mở đúng một cửa sổ; Root do `gpui_kit::open_window` gắn lớp ngoài (A1, A2).
 pub fn open_app_window(cx: &mut App) -> Task<Result<(AnyWindowHandle, Entity<AppShell>)>> {
-    assert!(
-        cx.windows().is_empty(),
-        "bill-ocr không mở cửa sổ thứ hai"
-    );
+    assert!(cx.windows().is_empty(), "bill-ocr không mở cửa sổ thứ hai");
     open_window(app_window_options(), cx, |window, cx| {
         let view = cx.new(|cx| AppShell::new(window, cx));
         apply_theme(cx);
@@ -318,7 +307,9 @@ mod tests {
         window.pointer_up(pos, MouseButton::Left, cx);
     }
 
-    fn open_shell(cx: &mut TestAppContext) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
+    fn open_shell(
+        cx: &mut TestAppContext,
+    ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
         cx.update(|cx| {
             init(cx);
         });
@@ -538,9 +529,7 @@ mod tests {
         })
         .unwrap();
         assert!(cx.did_prompt_for_paths());
-        cx.simulate_path_prompt_response(|_| {
-            Some(vec![std::path::PathBuf::from("hoa-don.png")])
-        });
+        cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("hoa-don.png")]));
         cx.run_until_parked();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -568,9 +557,19 @@ mod tests {
         assert!(cx.did_prompt_for_paths());
         cx.simulate_path_prompt_response(|_| None);
         cx.run_until_parked();
-        assert!(!cx.did_prompt_for_paths(), "attachment click opened a second path prompt");
+        assert!(
+            !cx.did_prompt_for_paths(),
+            "attachment click opened a second path prompt"
+        );
         view.read_with(cx, |shell, cx| {
-            assert!(shell.ocr_view().read(cx).workspace().current_session().is_empty());
+            assert!(
+                shell
+                    .ocr_view()
+                    .read(cx)
+                    .workspace()
+                    .current_session()
+                    .is_empty()
+            );
         });
     }
 
@@ -582,9 +581,7 @@ mod tests {
             window.click("ocr-attachment", cx);
         })
         .unwrap();
-        cx.simulate_path_prompt_response(|_| {
-            Some(vec![std::path::PathBuf::from("phone.heic")])
-        });
+        cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("phone.heic")]));
         cx.run_until_parked();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -593,7 +590,14 @@ mod tests {
         })
         .unwrap();
         view.read_with(cx, |shell, cx| {
-            assert!(shell.ocr_view().read(cx).workspace().current_session().is_empty());
+            assert!(
+                shell
+                    .ocr_view()
+                    .read(cx)
+                    .workspace()
+                    .current_session()
+                    .is_empty()
+            );
         });
         cx.update(|cx| {
             assert_eq!(cx.windows().len(), 1);
@@ -618,7 +622,10 @@ mod tests {
         .unwrap();
         view.read_with(cx, |shell, cx| {
             assert_eq!(shell.screen(), AppScreen::History);
-            assert_eq!(shell.history_view().read(cx).layout(), bills::HistoryLayout::List);
+            assert_eq!(
+                shell.history_view().read(cx).layout(),
+                bills::HistoryLayout::List
+            );
         });
         cx.update_window(handle, |_, window, cx| {
             window.click("history-layout-details", cx);

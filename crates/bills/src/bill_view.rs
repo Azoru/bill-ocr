@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{absolute, PathBuf};
 
 use app_assets::IconName;
 use components::{RichTextEditor, RichTextEditorEvent};
@@ -15,13 +15,13 @@ use gpui_kit::component::{
     h_flex,
     input::EditorState,
     label::Label,
-    scroll::ScrollableElement as _,
+    // scroll::ScrollableElement as _,
     shimmer::ShimmerText,
     v_flex,
 };
-use gpui_kit::prelude::FluentBuilder as _;
+// use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-
+use gpui_kit::component::scroll::ScrollableElement;
 use crate::commands::{is_readable_image_path, open_bill, session_shows_carousel};
 
 /// Events emitted by the OCR bill view for app-level effects.
@@ -98,6 +98,14 @@ impl BillView {
         self.workspace.current_session().bill(id)
     }
 
+    #[cfg(test)]
+    pub(crate) fn carousel_control_id(&self, direction: &'static str) -> (ElementId, &'static str) {
+        (
+            ElementId::from(("carousel-control", self.carousel.entity_id())),
+            direction,
+        )
+    }
+
     pub fn note_editor(&self, cx: &App) -> Entity<EditorState> {
         self.note.read(cx).editor().clone()
     }
@@ -139,9 +147,8 @@ impl BillView {
             }
         }
         if added > 0 {
-            self.attachment_scroll.scroll_to_item(
-                self.workspace.current_session().len().saturating_sub(1),
-            );
+            self.attachment_scroll
+                .scroll_to_item(self.workspace.current_session().len().saturating_sub(1));
         }
         self.sync_carousel(cx);
         self.note_reload = true;
@@ -293,7 +300,8 @@ impl BillView {
         cx: &mut Context<Self>,
     ) {
         self.ensure_selected_bill();
-        self.note.update(cx, |rte, cx| rte.apply_command(command, cx));
+        self.note
+            .update(cx, |rte, cx| rte.apply_command(command, cx));
         self.flush_note_to_bill(cx);
         cx.notify();
     }
@@ -379,116 +387,187 @@ impl Render for BillView {
             .child(
                 h_flex()
                     .gap_2()
-                    // .child(
-                    //     Button::new("open-image-dialog")
-                    //         .primary()
-                    //         .label("Mở ảnh")
-                    //         .on_click({
-                    //             let this = this.clone();
-                    //             move |_, _, cx| {
-                    //                 let _ = this.update(cx, |view, cx| {
-                    //                     view.prompt_open_images(cx);
-                    //                 });
-                    //             }
-                    //         }),
-                    // )
+                    // .flex_1()
                     .child(
                         div().id("ocr-attachment").test_support().child(
                             AttachmentGroup::new("ocr-attachments")
-                            .track_scroll(&self.attachment_scroll)
-                            .children(
-                                self.workspace
-                                    .current_session()
-                                    .image_paths()
-                                    .enumerate()
-                                    .map(|(index, path)| {
-                                        let path_buf = PathBuf::from(path);
-                                        let name = path_buf
-                                            .file_name()
-                                            .and_then(|name| name.to_str())
-                                            .unwrap_or(path);
-                                        Attachment::new()
-                                            .id(("ocr-attachment-image", index))
-                                            .media(AttachmentMedia::new().src(path))
-                                            .content(AttachmentContent::new().title(
-                                                AttachmentTitle::new(name.to_string()),
-                                            ))
-                                    }),
-                            )
-                            .child(
-                                Attachment::new()
-                                    .id("ocr-attachment-plus")
-                                    .media(
-                                        AttachmentMedia::new()
-                                            .child(Icon::new(IconName::Plus.solid())),
-                                    )
-                                    .content(
-                                        AttachmentContent::new()
-                                            .title(AttachmentTitle::new("Thêm ảnh")),
-                                    )
-                                    .on_click({
-                                        let this = this.clone();
-                                        move |_, _, cx| {
-                                            let _ = this.update(cx, |view, cx| {
-                                                view.prompt_open_images(cx);
-                                            });
-                                        }
-                                    }),
-                            ),
+                                .track_scroll(&self.attachment_scroll)
+                                .children(
+                                    self.workspace
+                                        .current_session()
+                                        .image_paths()
+                                        .enumerate()
+                                        .map(|(index, path)| {
+                                            let path_buf = PathBuf::from(path);
+                                            let name = path_buf
+                                                .file_name()
+                                                .and_then(|name| name.to_str())
+                                                .unwrap_or(path).to_string();
+                                            Attachment::new()
+                                                .id(("ocr-attachment-image", index))
+                                                .media(AttachmentMedia::new().src(path_buf))
+                                                // .media(AttachmentMedia::new()
+                                                //     .src("https://www.dreamstime.com/sample-jpeg-fluffy-white-pomeranian-puppy-sits-looks-camera-colorful-balls-front-image364720569")
+                                                //     // .overlay(Icon::new(IconName::ArrowDownTray.solid()))
+                                                // )
+                                                .content(
+                                                    AttachmentContent::new().title(
+                                                        AttachmentTitle::new(name),
+                                                    ),
+                                                )
+                                        }),
+                                )
+                                .child(
+                                    Attachment::new()
+                                        .id("ocr-attachment-plus")
+                                        .media(
+                                            AttachmentMedia::new()
+                                                .child(Icon::new(IconName::Plus.solid())),
+                                        )
+                                        .content(
+                                            AttachmentContent::new()
+                                                .title(AttachmentTitle::new("Thêm ảnh")),
+                                        )
+                                        .on_click({
+                                            let this = this.clone();
+                                            move |_, _, cx| {
+                                                let _ = this.update(cx, |view, cx| {
+                                                    view.prompt_open_images(cx);
+                                                });
+                                            }
+                                        }),
+                                ),
                         ),
                     ),
             )
             .child(
-                div()
-                    .id("ocr-image-scroll")
-                    .test_support()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .overflow_y_scrollbar()
-                    .map(|el| {
-                        let el = if show_carousel {
-                            el.child(
-                                div().id("ocr-carousel").test_support().w_full().child(
-                                    Carousel::new("ocr-carousel-root", &self.carousel)
-                                        .accessibility_label("Hóa đơn trong phiên")
-                                        .w_full()
-                                        .child(CarouselContent::new(&self.carousel).children(
-                                            slides.iter().enumerate().map(|(index, (id, path))| {
-                                                let name = std::path::Path::new(path)
-                                                    .file_name()
-                                                    .and_then(|n| n.to_str())
-                                                    .unwrap_or(path);
-                                                CarouselItem::new(
-                                                    ("ocr-carousel-item", *id),
-                                                    index,
-                                                    &self.carousel,
-                                                )
-                                                .child(Label::new(name.to_string()))
-                                            }),
-                                        ))
-                                        .child(CarouselPrevious::new(&self.carousel))
-                                        .child(CarouselNext::new(&self.carousel)),
-                                ),
-                            )
-                        } else {
-                            el
-                        };
-                        if let Some((id, path)) = selected {
-                            el.child(bill_image(id, &path))
-                        } else {
-                            el.child(Label::new("Chưa có ảnh"))
-                        }
-                    }),
-            )
-            .when(loading, |el| {
-                el.child(
-                    div()
-                        .id("ocr-shimmer")
+                // div()
+                //     .id("ocr-image-scroll")
+                //     .bg(gpui::blue())
+                //     .test_support()
+                //     .flex_1()
+                //     .min_h_0()
+                //     .w_full()
+                //     .overflow_y_scrollbar()
+                //     .map(|el| {
+                //     }),
+                if show_carousel {
+                    v_flex()
+                        .id("ocr-carousel")
                         .test_support()
-                        .child(ShimmerText::new("Đang OCR…").id("ocr-shimmer-text")),
-                )
-            })
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .items_center()
+                                .gap_4()
+                                .child(
+                                    div()
+                                        .id("ocr-carousel-previous-slot")
+                                        .test_support()
+                                        // .relative()
+                                        // .flex_1()
+                                        // .min_h_24()
+                                        // .flex()
+                                        // .items_center()
+                                        // .justify_end()
+                                        .child(CarouselPrevious::new(&self.carousel)
+                                            .size_8()
+                                            .rounded_full()
+                                            .child(Icon::new(IconName::ChevronLeft.solid()))),
+                                )
+                                .child(
+                                    div()
+                                        .id("ocr-carousel-content-slot")
+                                        .test_support()
+                                        .relative()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .min_h_24()
+                                        .child(
+                                            Carousel::new(
+                                                "ocr-carousel-root",
+                                                &self.carousel,
+                                            )
+                                                .accessibility_label("Hóa đơn trong phiên")
+                                                .w_full()
+                                                .child(
+                                                    CarouselContent::new(&self.carousel)
+                                                        .children(
+                                                            slides.iter().enumerate().map(
+                                                                |(index, (id, path))| {
+                                                                    let name =
+                                                                        std::path::Path::new(
+                                                                            path,
+                                                                        )
+                                                                            .file_name()
+                                                                            .and_then(|n| {
+                                                                                n.to_str()
+                                                                            })
+                                                                            .unwrap_or(path);
+                                                                    CarouselItem::new(
+                                                                        (
+                                                                            "ocr-carousel-item",
+                                                                            *id,
+                                                                        ),
+                                                                        index,
+                                                                        &self.carousel,
+                                                                    )
+                                                                        // .child(Label::new(
+                                                                        //     name.to_string(),
+                                                                        // ))
+                                                                        .child(bill_image(*id, path))
+                                                                },
+                                                            ),
+                                                        ),
+                                                ),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .id("ocr-carousel-next-slot")
+                                        .test_support()
+                                        // .relative()
+                                        // .flex_1()
+                                        // .min_h_24()
+                                        // .flex()
+                                        // .items_center()
+                                        // .justify_start()
+                                        .child(CarouselNext::new(&self.carousel)
+                                            .size_8()
+                                            .rounded_full()
+                                            .child(Icon::new(IconName::ChevronRight.solid()))),
+                                ),
+                        )
+                } else if let Some((id, path)) = selected {
+                    div()
+                        .id("ocr-carousel")
+                        .test_support()
+                        .flex_1()
+                        .min_h_0()
+                        .child(bill_image(id, &path))
+                } else {
+
+                    div()
+                        .id("ocr-carousel")
+                        .test_support()
+                        .flex_1()
+                        .min_h_0()
+                        .child(Label::new("Chưa có ảnh"))
+                }
+            )
+            // .when(loading, |el| {
+            //     el.child(
+            //         div()
+            //             .id("ocr-shimmer")
+            //             .test_support()
+            //             .child(ShimmerText::new("Đang OCR…").id("ocr-shimmer-text")),
+            //     )
+            // })
             .child(self.note.clone())
     }
 }

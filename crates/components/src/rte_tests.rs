@@ -196,7 +196,13 @@ fn rte_indent_clear_and_link_empty_noop(cx: &mut TestAppContext) {
         assert!(view.read(cx).decorations().link.is_empty());
         window.click(("ocr-note-clear", 1u64), cx);
         window.render_frame(cx);
-        assert!(view.read(cx).decorations().lines.iter().all(|b| *b == Default::default()));
+        assert!(
+            view.read(cx)
+                .decorations()
+                .lines
+                .iter()
+                .all(|b| *b == Default::default())
+        );
         assert_eq!(view.read(cx).text(cx), "item");
     })
     .unwrap();
@@ -307,10 +313,7 @@ fn rte_toolbar_ul_selected_on_bullet_line(cx: &mut TestAppContext) {
         assert!(selected_or_checked(&ul));
         assert_ne!(ol.selected(), Some(true));
         assert_ne!(ol.checked(), Some(true));
-        assert_eq!(
-            view.read(cx).decorations().bullet_ranges("hello").len(),
-            1
-        );
+        assert_eq!(view.read(cx).decorations().bullet_ranges("hello").len(), 1);
     })
     .unwrap();
 }
@@ -354,7 +357,10 @@ fn rte_toolbar_link_disabled_empty_and_selected_after_apply(cx: &mut TestAppCont
 
 #[test]
 fn font_size_menu_uses_exact_allowed_values() {
-    assert_eq!(FONT_SIZES, &[8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]);
+    assert_eq!(
+        FONT_SIZES,
+        &[8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]
+    );
 }
 
 #[cfg(any())]
@@ -421,12 +427,24 @@ fn rte_heading_then_sticky_bold_clears_heading(cx: &mut TestAppContext) {
         window.click(("ocr-note-bold", id), cx);
         window.render_frame(cx);
         assert!(view.read(cx).sticky().bold);
-        assert!(view.read(cx).decorations().lines.iter().all(|b| b.heading.is_none()));
+        assert!(
+            view.read(cx)
+                .decorations()
+                .lines
+                .iter()
+                .all(|b| b.heading.is_none())
+        );
         let heading = window.find(("ocr-note-heading-h1", id));
         assert_ne!(heading.selected(), Some(true));
         window.click(("ocr-note-heading-h1", id), cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).decorations().block_active("title", 0..0).heading, Some(1));
+        assert_eq!(
+            view.read(cx)
+                .decorations()
+                .block_active("title", 0..0)
+                .heading,
+            Some(1)
+        );
         assert!(!view.read(cx).sticky().bold);
         let bold = window.find(("ocr-note-bold", id));
         assert_ne!(bold.selected(), Some(true));

@@ -19,8 +19,7 @@ pub fn session_shows_carousel(bill_count: usize) -> bool {
 
 pub fn is_readable_image_path(path: &str) -> bool {
     let path = Path::new(path);
-    accepts_image_path(path.to_string_lossy().as_ref())
-        && (!path.is_absolute() || path.is_file())
+    accepts_image_path(path.to_string_lossy().as_ref()) && (!path.is_absolute() || path.is_file())
 }
 
 /// Opens an accepted image into the current session and starts a mock OCR job.

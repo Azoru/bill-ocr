@@ -165,7 +165,9 @@ fn adjust_range(range: Range<usize>, edit: Range<usize>, new_len: usize) -> Opti
     }
     if range.start >= edit.end {
         let delta = new_len as isize - edit.len() as isize;
-        return Some(range.start.saturating_add_signed(delta)..range.end.saturating_add_signed(delta));
+        return Some(
+            range.start.saturating_add_signed(delta)..range.end.saturating_add_signed(delta),
+        );
     }
     if range.start >= edit.start && range.end <= edit.end {
         return None;
@@ -180,11 +182,7 @@ fn adjust_range(range: Range<usize>, edit: Range<usize>, new_len: usize) -> Opti
     } else {
         inserted_end
     };
-    if start >= end {
-        None
-    } else {
-        Some(start..end)
-    }
+    if start >= end { None } else { Some(start..end) }
 }
 
 fn union_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
@@ -478,10 +476,7 @@ impl RteDecorations {
     }
 
     pub fn first_list_kind(&self) -> ListKind {
-        self.lines
-            .first()
-            .map(|b| b.list)
-            .unwrap_or(ListKind::None)
+        self.lines.first().map(|b| b.list).unwrap_or(ListKind::None)
     }
 
     pub fn bullet_ranges(&self, text: &str) -> Vec<Range<usize>> {
@@ -612,14 +607,25 @@ mod tests {
     fn clamp_unlimited_keeps_all() {
         let long = "a".repeat(1500);
         assert_eq!(clamp_chars(&long, None).len(), 1500);
-        assert_eq!(insert_chars(&long, long.len(), "x", None).unwrap().chars().count(), 1501);
+        assert_eq!(
+            insert_chars(&long, long.len(), "x", None)
+                .unwrap()
+                .chars()
+                .count(),
+            1501
+        );
     }
 
     #[test]
     fn clamp_refuses_chars_past_max() {
         let full: String = "a".repeat(1000);
         assert_eq!(insert_chars(&full, full.len(), "x", Some(1000)), None);
-        assert_eq!(clamp_chars(&(full.clone() + "zzz"), Some(1000)).chars().count(), 1000);
+        assert_eq!(
+            clamp_chars(&(full.clone() + "zzz"), Some(1000))
+                .chars()
+                .count(),
+            1000
+        );
     }
 
     #[test]

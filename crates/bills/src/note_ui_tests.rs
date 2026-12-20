@@ -1,5 +1,5 @@
 use gpui_kit::base::Root;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, TestAppContext, WindowOptions, init, open_window, px, size};
 
 use crate::bill_view::BillView;
@@ -90,6 +90,59 @@ fn note_bill_switch_restores_text_and_decorations(cx: &mut TestAppContext) {
         let bill = view.read(cx).selected_bill().unwrap();
         assert_eq!(bill.note(), "alpha");
         assert_eq!(bill.note_decorations().first_list_kind(), ListKind::Bullet);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn carousel_slots_are_equal_and_controls_change_selected_bill(cx: &mut TestAppContext) {
+    let (handle, view) = open_bill_view(cx);
+    cx.simulate_window_resize(handle, size(px(1200.), px(900.)));
+    view.update(cx, |view, cx| {
+        view.open_paths(
+            [
+                std::path::PathBuf::from("a.jpg"),
+                std::path::PathBuf::from("b.png"),
+                std::path::PathBuf::from("c.jpeg"),
+            ],
+            cx,
+        );
+        let first = view.workspace().current_session().bills()[0].id();
+        view.select_bill_for_test(first, cx);
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        for id in [
+            "ocr-carousel",
+            "ocr-carousel-previous-slot",
+            "ocr-carousel-content-slot",
+            "ocr-carousel-next-slot",
+        ] {
+            assert!(window.find(id).visible(), "missing visible element {id}");
+        }
+        let previous = window.find("ocr-carousel-previous-slot").bounds();
+        let content = window.find("ocr-carousel-content-slot").bounds();
+        let next = window.find("ocr-carousel-next-slot").bounds();
+        assert!((previous.size.width - content.size.width).abs() <= px(1.));
+        assert!((content.size.width - next.size.width).abs() <= px(1.));
+        assert!(window.find_by_label("Previous slide").disabled() == Some(true));
+        assert_ne!(window.find_by_label("Next slide").disabled(), Some(true));
+
+        let next_id = view.read(cx).carousel_control_id("next");
+        let next_control = window.find(next_id.clone());
+        println!(
+            "next control visible={:?} bounds={:?}",
+            next_control.visible(),
+            next_control.bounds()
+        );
+        window.click(next_id, cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).selected_bill_id().unwrap().raw(), 2);
+        assert_ne!(
+            window.find_by_label("Previous slide").disabled(),
+            Some(true)
+        );
     })
     .unwrap();
 }

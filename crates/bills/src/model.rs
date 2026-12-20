@@ -91,7 +91,6 @@ impl Bill {
             None => false,
         }
     }
-
 }
 
 #[derive(Debug)]
@@ -290,7 +289,10 @@ mod tests {
         let second = session.add_bill();
         session.bill_mut(first).unwrap().set_path("first.png");
         session.bill_mut(second).unwrap().set_path("second.jpg");
-        assert_eq!(session.image_paths().collect::<Vec<_>>(), ["first.png", "second.jpg"]);
+        assert_eq!(
+            session.image_paths().collect::<Vec<_>>(),
+            ["first.png", "second.jpg"]
+        );
     }
 
     #[test]
