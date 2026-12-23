@@ -59,3 +59,20 @@ fn history_model_does_not_surface_notes() {
     assert!(!name.contains("ghi chú"));
     assert!(!committed.contains("ghi chú"));
 }
+
+#[test]
+fn seeded_history_keeps_loading_session_without_committed_text() {
+    let mut workspace = BillWorkspace::new();
+    seed_history_mock(&mut workspace);
+
+    let loading = workspace
+        .sessions()
+        .iter()
+        .find(|session| session_display_name(session) == "dang-ocr")
+        .expect("loading session");
+
+    assert_eq!(loading.bills().len(), 1);
+    assert_eq!(loading.bills()[0].path(), Some("dang-ocr.jpg"));
+    assert!(loading.bills()[0].ocr().is_loading());
+    assert!(last_committed_ocr_text(loading).is_none());
+}
