@@ -2,12 +2,13 @@ use std::{
     collections::VecDeque,
     future::Future,
     pin::Pin,
-    sync::Arc,
-    time::{Duration, Instant},
+    sync::{Arc, Mutex},
+    time::Duration,
 };
 
-use tokio::sync::{Mutex, Notify, Semaphore, oneshot};
+use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::{DeepInfraError, OcrDocument};
 
@@ -148,16 +149,14 @@ impl RequestPermit {
 type OcrTask = Pin<Box<dyn Future<Output = Result<OcrDocument, DeepInfraError>> + Send>>;
 
 struct RateLimiter {
-    requests_per_minute: usize,
-    started: Mutex<VecDeque<Instant>>,
+    state: Mutex<(usize, VecDeque<Instant>)>,
     changed: Notify,
 }
 
 impl RateLimiter {
     fn new(requests_per_minute: usize) -> Self {
         Self {
-            requests_per_minute,
-            started: Mutex::new(VecDeque::new()),
+            state: Mutex::new((requests_per_minute, VecDeque::new())),
             changed: Notify::new(),
         }
     }
@@ -167,8 +166,12 @@ impl RateLimiter {
             if cancellation.is_cancelled() {
                 return Err(OcrQueueError::Cancelled);
             }
+            let notified = self.changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
             let wait = {
-                let mut started = self.started.lock().await;
+                let mut state = self.state.lock().expect("rate limiter lock poisoned");
+                let (limit, started) = &mut *state;
                 let now = Instant::now();
                 while started
                     .front()
@@ -176,7 +179,7 @@ impl RateLimiter {
                 {
                     started.pop_front();
                 }
-                if started.len() < self.requests_per_minute {
+                if started.len() < *limit {
                     started.push_back(now);
                     None
                 } else {
@@ -190,7 +193,7 @@ impl RateLimiter {
             };
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
-                () = self.changed.notified() => {}
+                () = &mut notified => {}
                 () = cancellation.cancelled() => return Err(OcrQueueError::Cancelled),
             }
         }
@@ -222,6 +225,15 @@ impl OcrTaskHandle {
     }
 }
 
+impl Drop for OcrTaskHandle {
+    fn drop(&mut self) {
+        if let Some(inner) = &self.inner {
+            inner.cancellation.cancel();
+            inner.join.abort();
+        }
+    }
+}
+
 impl Future for OcrTaskHandle {
     type Output = Result<OcrDocument, OcrQueueError>;
 
@@ -247,17 +259,59 @@ impl Future for OcrTaskHandle {
     }
 }
 
+struct Admission {
+    state: Mutex<(usize, usize)>,
+    changed: Notify,
+}
+
+struct Slot(Arc<Admission>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.state.lock().expect("admission lock poisoned").1 -= 1;
+        self.0.changed.notify_waiters();
+    }
+}
+
+impl Admission {
+    async fn acquire(self: &Arc<Self>) -> Slot {
+        loop {
+            let notified = self.changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            {
+                let mut state = self.state.lock().expect("admission lock poisoned");
+                if state.1 < state.0 {
+                    state.1 += 1;
+                    return Slot(Arc::clone(self));
+                }
+            }
+            notified.await;
+        }
+    }
+}
+
 pub struct OcrQueue {
-    slots: Arc<Semaphore>,
+    slots: Arc<Admission>,
     limiter: Arc<RateLimiter>,
 }
 
 impl OcrQueue {
     pub fn new(config: QueueConfig) -> Self {
         Self {
-            slots: Arc::new(Semaphore::new(config.max_concurrent_requests)),
+            slots: Arc::new(Admission {
+                state: Mutex::new((config.max_concurrent_requests, 0)),
+                changed: Notify::new(),
+            }),
             limiter: Arc::new(RateLimiter::new(config.requests_per_minute)),
         }
+    }
+
+    pub fn update_config(&self, config: QueueConfig) {
+        self.slots.state.lock().expect("admission lock poisoned").0 = config.max_concurrent_requests;
+        self.limiter.state.lock().expect("rate limiter lock poisoned").0 = config.requests_per_minute;
+        self.slots.changed.notify_waiters();
+        self.limiter.changed.notify_waiters();
     }
 
     pub fn submit<F, Fut>(&self, task: F) -> Result<OcrTaskHandle, OcrQueueError>
@@ -278,10 +332,7 @@ impl OcrQueue {
         let task_cancellation = Arc::clone(&cancellation);
         let join = tokio::spawn(async move {
             let result = async {
-                let _slot = slots
-                    .acquire_owned()
-                    .await
-                    .map_err(|_| OcrQueueError::Cancelled)?;
+                let _slot = slots.acquire().await;
                 if task_cancellation.is_cancelled() {
                     return Err(OcrQueueError::Cancelled);
                 }
