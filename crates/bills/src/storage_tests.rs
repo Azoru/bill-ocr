@@ -1,3 +1,6 @@
+//! Module `storage_tests` của crate `bills`, chứa các kiểu và hàm phục vụ capability tương ứng. Crate liên quan: `bills`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::fs;
 use std::path::PathBuf;
 
@@ -7,12 +10,18 @@ use crate::attachment_store::AttachmentStore;
 use crate::model::BillWorkspace;
 use crate::persistence::WorkspaceStore;
 
+// Hàm `test_root` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `test_root` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn test_root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("bill-ocr-{name}-{}", std::process::id()));
     fs::create_dir_all(&root).expect("test root");
     root
 }
 
+// Hàm `attachment_store_copies_existing_file_under_managed_root` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `attachment_store_copies_existing_file_under_managed_root` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn attachment_store_copies_existing_file_under_managed_root() {
     let root = test_root("attachments");
@@ -30,6 +39,9 @@ fn attachment_store_copies_existing_file_under_managed_root() {
     fs::remove_dir_all(root).expect("cleanup");
 }
 
+// Hàm `workspace_sqlite_round_trip_preserves_complete_workspace_state` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `workspace_sqlite_round_trip_preserves_complete_workspace_state` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn workspace_sqlite_round_trip_preserves_complete_workspace_state() {
     let root = test_root("sqlite");

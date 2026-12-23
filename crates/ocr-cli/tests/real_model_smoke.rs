@@ -1,8 +1,14 @@
+//! Các kiểm thử hợp đồng cho module tương ứng; kiểm tra đầu ra quan sát được thay vì triển khai nội bộ. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::path::Path;
 
 use ocr_cli::deepinfra::{DeepInfraConfig, run_deepinfra};
 use ocr_cli::pipeline::{OcrPipeline, resolve_dictionary_path};
 
+// Hàm `real_ppocrv6_pipeline_returns_report_for_local_fixture` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `real_ppocrv6_pipeline_returns_report_for_local_fixture` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 #[ignore = "requires local PP-OCRv6 ONNX models and a fixture image"]
 fn real_ppocrv6_pipeline_returns_report_for_local_fixture() {
@@ -23,6 +29,9 @@ fn real_ppocrv6_pipeline_returns_report_for_local_fixture() {
     assert!(report.timings_ms.contains_key("recognition"));
 }
 
+// Hàm `real_deepinfra_backend_returns_structured_report_for_local_fixture` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `real_deepinfra_backend_returns_structured_report_for_local_fixture` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 #[ignore = "requires DEEPINFRA_API_KEY and a fixture image"]
 fn real_deepinfra_backend_returns_structured_report_for_local_fixture() {
@@ -49,6 +58,9 @@ fn real_deepinfra_backend_returns_structured_report_for_local_fixture() {
     assert!(*total_ms <= elapsed_ms);
 }
 
+// Hàm `required_path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `required_path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn required_path(variable: &str) -> std::path::PathBuf {
     let path = std::env::var_os(variable)
         .map(std::path::PathBuf::from)

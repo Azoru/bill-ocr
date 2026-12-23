@@ -1,14 +1,23 @@
+//! Module `history_model_tests` của crate `bills`, chứa các kiểu và hàm phục vụ capability tương ứng. Crate liên quan: `bills`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use crate::history::{
     HistoryLayout, filter_sessions_by_name, last_committed_ocr_text, seed_history_mock,
     session_display_name, session_ocr_is_loading,
 };
 use crate::model::BillWorkspace;
 
+// Hàm `default_layout_is_list` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `default_layout_is_list` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn default_layout_is_list() {
     assert_eq!(HistoryLayout::default(), HistoryLayout::List);
 }
 
+// Hàm `three_layouts_are_distinct` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `three_layouts_are_distinct` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn three_layouts_are_distinct() {
     assert_ne!(HistoryLayout::List, HistoryLayout::Details);
@@ -16,6 +25,9 @@ fn three_layouts_are_distinct() {
     assert_ne!(HistoryLayout::List, HistoryLayout::LargeIcon);
 }
 
+// Hàm `search_filters_sessions_by_name` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `search_filters_sessions_by_name` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn search_filters_sessions_by_name() {
     let mut workspace = BillWorkspace::new();
@@ -29,6 +41,9 @@ fn search_filters_sessions_by_name() {
     assert!(none.is_empty());
 }
 
+// Hàm `last_committed_skips_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `last_committed_skips_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn last_committed_skips_loading() {
     let mut workspace = BillWorkspace::new();
@@ -48,6 +63,9 @@ fn last_committed_skips_loading() {
     assert!(last_committed_ocr_text(loading).is_none());
 }
 
+// Hàm `history_model_does_not_surface_notes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `history_model_does_not_surface_notes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn history_model_does_not_surface_notes() {
     let mut workspace = BillWorkspace::new();
@@ -60,6 +78,9 @@ fn history_model_does_not_surface_notes() {
     assert!(!committed.contains("ghi chú"));
 }
 
+// Hàm `seeded_history_keeps_loading_session_without_committed_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `seeded_history_keeps_loading_session_without_committed_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn seeded_history_keeps_loading_session_without_committed_text() {
     let mut workspace = BillWorkspace::new();

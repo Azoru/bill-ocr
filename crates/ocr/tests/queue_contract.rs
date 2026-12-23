@@ -1,7 +1,13 @@
+//! Các kiểm thử hợp đồng cho module tương ứng; kiểm tra đầu ra quan sát được thay vì triển khai nội bộ. Crate liên quan: `ocr`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{sync::Arc, time::Duration};
 
 use ocr::{DeepInfraError, OcrDocument, OcrQueue, OcrQueueError, OcrTaskHandle, QueueConfig};
 
+// Hàm `test_document` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `test_document` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn test_document() -> OcrDocument {
     serde_json::from_value(serde_json::json!({
         "document_metadata": {
@@ -20,6 +26,9 @@ fn test_document() -> OcrDocument {
     .expect("valid test document")
 }
 
+// Hàm `runtime` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `runtime` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -27,6 +36,9 @@ fn runtime() -> tokio::runtime::Runtime {
         .expect("Tokio runtime")
 }
 
+// Hàm `queue_config_requires_positive_slots_and_rate_limit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `queue_config_requires_positive_slots_and_rate_limit` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn queue_config_requires_positive_slots_and_rate_limit() {
     assert!(QueueConfig::new(0, 10).is_err());
@@ -38,6 +50,9 @@ fn queue_config_requires_positive_slots_and_rate_limit() {
     assert_eq!(QueueConfig::new(2, 10).unwrap().requests_per_minute(), 10);
 }
 
+// Hàm `submit_returns_handle_without_waiting_for_previous_tasks` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `submit_returns_handle_without_waiting_for_previous_tasks` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn submit_returns_handle_without_waiting_for_previous_tasks() {
     runtime().block_on(async {
@@ -58,6 +73,9 @@ fn submit_returns_handle_without_waiting_for_previous_tasks() {
     });
 }
 
+// Hàm `queue_never_exceeds_configured_worker_slots` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `queue_never_exceeds_configured_worker_slots` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn queue_never_exceeds_configured_worker_slots() {
     runtime().block_on(async {
@@ -89,6 +107,9 @@ fn queue_never_exceeds_configured_worker_slots() {
     });
 }
 
+// Hàm `each_attempt_must_acquire_its_own_rate_limit_permit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `each_attempt_must_acquire_its_own_rate_limit_permit` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn each_attempt_must_acquire_its_own_rate_limit_permit() {
     runtime().block_on(async {
@@ -131,6 +152,9 @@ fn each_attempt_must_acquire_its_own_rate_limit_permit() {
     });
 }
 
+// Hàm `cancellation_aborts_waiting_and_running_tasks` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `cancellation_aborts_waiting_and_running_tasks` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn cancellation_aborts_waiting_and_running_tasks() {
     runtime().block_on(async {

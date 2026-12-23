@@ -1,3 +1,6 @@
+//! Module `note_ui_tests` của crate `bills`, chứa các kiểu và hàm phục vụ capability tương ứng. Crate liên quan: `bills`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, WindowOptions, init, open_window, px, size};
@@ -6,6 +9,9 @@ use crate::bill_view::BillView;
 use crate::model::BillId;
 use crate::note::{ListKind, note_char_len};
 
+// Hàm `open_bill_view` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `open_bill_view` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn open_bill_view(
     cx: &mut TestAppContext,
 ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<BillView>) {
@@ -34,6 +40,9 @@ fn open_bill_view(
     (handle, view)
 }
 
+// Hàm `note_on_ocr_with_count_and_toolbar` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `note_on_ocr_with_count_and_toolbar` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn note_on_ocr_with_count_and_toolbar(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);
@@ -58,6 +67,9 @@ fn note_on_ocr_with_count_and_toolbar(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `note_bill_switch_restores_text_and_decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `note_bill_switch_restores_text_and_decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn note_bill_switch_restores_text_and_decorations(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);
@@ -98,6 +110,9 @@ fn note_bill_switch_restores_text_and_decorations(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `carousel_is_not_rendered` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `carousel_is_not_rendered` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn carousel_is_not_rendered(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);
@@ -122,6 +137,9 @@ fn carousel_is_not_rendered(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `selecting_attachment_uses_its_bill_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `selecting_attachment_uses_its_bill_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn selecting_attachment_uses_its_bill_id(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);
@@ -155,6 +173,9 @@ fn selecting_attachment_uses_its_bill_id(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `ensure_selected_bill_chooses_last_bill_when_selection_is_none` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ensure_selected_bill_chooses_last_bill_when_selection_is_none` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn ensure_selected_bill_chooses_last_bill_when_selection_is_none(cx: &mut TestAppContext) {
     let (_handle, view) = open_bill_view(cx);
@@ -182,6 +203,9 @@ fn ensure_selected_bill_chooses_last_bill_when_selection_is_none(cx: &mut TestAp
     });
 }
 
+// Hàm `ensure_selected_bill_chooses_nearest_lower_bill_for_stale_selection` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ensure_selected_bill_chooses_nearest_lower_bill_for_stale_selection` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn ensure_selected_bill_chooses_nearest_lower_bill_for_stale_selection(cx: &mut TestAppContext) {
     let (_handle, view) = open_bill_view(cx);
@@ -208,6 +232,9 @@ fn ensure_selected_bill_chooses_nearest_lower_bill_for_stale_selection(cx: &mut 
     });
 }
 
+// Hàm `ensure_selected_bill_chooses_smallest_greater_bill_when_no_lower_exists` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ensure_selected_bill_chooses_smallest_greater_bill_when_no_lower_exists` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn ensure_selected_bill_chooses_smallest_greater_bill_when_no_lower_exists(
     cx: &mut TestAppContext,
@@ -234,6 +261,9 @@ fn ensure_selected_bill_chooses_smallest_greater_bill_when_no_lower_exists(
     });
 }
 
+// Hàm `ensure_selected_bill_leaves_empty_session_empty` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ensure_selected_bill_leaves_empty_session_empty` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn ensure_selected_bill_leaves_empty_session_empty(cx: &mut TestAppContext) {
     let (_handle, view) = open_bill_view(cx);
@@ -244,6 +274,9 @@ fn ensure_selected_bill_leaves_empty_session_empty(cx: &mut TestAppContext) {
     });
 }
 
+// Hàm `note_cap_1000` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `note_cap_1000` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn note_cap_1000(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);

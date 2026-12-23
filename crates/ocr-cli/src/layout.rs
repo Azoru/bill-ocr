@@ -1,10 +1,22 @@
+//! Tiền xử lý, hậu xử lý và ghép vùng layout từ model PP-DocLayout. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use image::{DynamicImage, imageops::FilterType};
 use ndarray::Array4;
 use serde::Serialize;
 
+/// Hằng `LAYOUT_INPUT_SIZE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `LAYOUT_INPUT_SIZE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const LAYOUT_INPUT_SIZE: u32 = 800;
+/// Hằng `LAYOUT_CLASS_COUNT` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `LAYOUT_CLASS_COUNT` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const LAYOUT_CLASS_COUNT: usize = 25;
 
+// Hằng `LAYOUT_LABELS` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `LAYOUT_LABELS` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const LAYOUT_LABELS: [&str; LAYOUT_CLASS_COUNT] = [
     "abstract",
     "algorithm",
@@ -33,6 +45,9 @@ const LAYOUT_LABELS: [&str; LAYOUT_CLASS_COUNT] = [
     "vision_footnote",
 ];
 
+/// Kiểu `LayoutModelOutput` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `LayoutModelOutput` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone)]
 pub struct LayoutModelOutput {
     pub logits_shape: Vec<usize>,
@@ -43,6 +58,9 @@ pub struct LayoutModelOutput {
     pub order_logits: Vec<f32>,
 }
 
+/// Kiểu `LayoutRegion` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `LayoutRegion` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone, Serialize)]
 pub struct LayoutRegion {
     pub class_id: usize,
@@ -54,10 +72,16 @@ pub struct LayoutRegion {
     pub text: Option<String>,
 }
 
+/// Hàm `layout_label` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `layout_label` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn layout_label(class_id: usize) -> Option<&'static str> {
     LAYOUT_LABELS.get(class_id).copied()
 }
 
+/// Hàm `preprocess_layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `preprocess_layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn preprocess_layout(image: &DynamicImage) -> Array4<f32> {
     let resized = image.resize_exact(LAYOUT_INPUT_SIZE, LAYOUT_INPUT_SIZE, FilterType::Lanczos3);
     let rgb = resized.to_rgb8();
@@ -73,6 +97,9 @@ pub fn preprocess_layout(image: &DynamicImage) -> Array4<f32> {
     tensor
 }
 
+/// Hàm `validate_layout_output` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `validate_layout_output` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn validate_layout_output(output: &LayoutModelOutput) -> Result<(), String> {
     if output.logits_shape.len() != 3
         || output.logits_shape[0] != 1
@@ -109,6 +136,9 @@ pub fn validate_layout_output(output: &LayoutModelOutput) -> Result<(), String> 
     Ok(())
 }
 
+/// Hàm `postprocess_layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `postprocess_layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn postprocess_layout(
     output: &LayoutModelOutput,
     image_width: u32,
@@ -217,6 +247,9 @@ pub fn postprocess_layout(
     Ok(retained.into_iter().map(|item| item.region).collect())
 }
 
+/// Hàm `associate_ocr_regions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `associate_ocr_regions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn associate_ocr_regions(
     layout_regions: &mut [LayoutRegion],
     ocr_regions: &[crate::pipeline::TextRegion],
@@ -260,6 +293,9 @@ pub fn associate_ocr_regions(
     }
 }
 
+// Hàm `sigmoid` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `sigmoid` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn sigmoid(value: f32) -> f32 {
     if value >= 0.0 {
         1.0 / (1.0 + (-value).exp())
@@ -269,22 +305,37 @@ fn sigmoid(value: f32) -> f32 {
     }
 }
 
+// Kiểu `RetainedRegion` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `RetainedRegion` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct RetainedRegion {
     query: usize,
     order_score: f32,
     region: LayoutRegion,
 }
 
+// Hàm `center` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `center` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn center(points: [[f32; 2]; 4], axis: usize) -> f32 {
     points.iter().map(|point| point[axis]).sum::<f32>() / 4.0
 }
 
+// Hàm `quantized_coordinate` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `quantized_coordinate` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn quantized_coordinate(value: f32) -> i32 {
     (value / 10.0).round() as i32
 }
 
+// Alias `Bounds` đặt tên miền cho một kiểu kỹ thuật để các hàm trong module dễ đọc và nhất quán hơn.
+// Usage: dùng `Bounds` thay cho kiểu nền trong chữ ký hàm và các cấu trúc dữ liệu liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 type Bounds = (f32, f32, f32, f32);
 
+// Hàm `bounds` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bounds` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bounds(points: [[f32; 2]; 4]) -> Bounds {
     points.iter().fold(
         (
@@ -299,10 +350,16 @@ fn bounds(points: [[f32; 2]; 4]) -> Bounds {
     )
 }
 
+// Hàm `area` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `area` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn area((min_x, min_y, max_x, max_y): Bounds) -> f32 {
     (max_x - min_x).max(0.0) * (max_y - min_y).max(0.0)
 }
 
+// Hàm `intersection_area` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `intersection_area` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn intersection_area(left: Bounds, right: Bounds) -> f32 {
     let min_x = left.0.max(right.0);
     let min_y = left.1.max(right.1);

@@ -1,3 +1,6 @@
+//! AppShell và các màn hình cấp cửa sổ; nối bill workspace, history, settings và notification. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use crate::appearance::{ThemePreference, appearance, apply_theme};
 use crate::settings::{ApplySettings, initialize_settings, settings_controller};
 use app_assets::IconName;
@@ -43,7 +46,11 @@ pub struct AppShell {
     appearance_sub: Option<Subscription>,
 }
 
+// Khối `impl` liên kết hành vi của `AppShell` với các trait hoặc method được khai báo bên trong.
 impl AppShell {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         initialize_settings(window, cx);
         let ocr = cx.new(|cx| BillView::new(window, cx));
@@ -70,6 +77,9 @@ impl AppShell {
         }
     }
 
+    // Hàm `follow_system_appearance` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `follow_system_appearance` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn follow_system_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.appearance_sub = Some(window.observe_window_appearance({
             let this = cx.weak_entity();
@@ -84,32 +94,50 @@ impl AppShell {
         }));
     }
 
+    /// Hàm `screen` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `screen` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn screen(&self) -> AppScreen {
         self.screen
     }
 
+    /// Hàm `show_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `show_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn show_ocr(&mut self, cx: &mut Context<Self>) {
         self.screen = AppScreen::Ocr;
         tracing::debug!(screen = "ocr", "screen selected");
         cx.notify();
     }
 
+    /// Hàm `show_history` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `show_history` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn show_history(&mut self, cx: &mut Context<Self>) {
         self.screen = AppScreen::History;
         tracing::debug!(screen = "history", "screen selected");
         cx.notify();
     }
 
+    /// Hàm `show_settings` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `show_settings` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn show_settings(&mut self, cx: &mut Context<Self>) {
         self.screen = AppScreen::Settings;
         tracing::debug!(screen = "settings", "screen selected");
         cx.notify();
     }
 
+    /// Hàm `ocr_view` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `ocr_view` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn ocr_view(&self) -> &Entity<BillView> {
         &self.ocr
     }
 
+    /// Hàm `history_view` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `history_view` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn history_view(&self) -> &Entity<HistoryView> {
         &self.history
     }
@@ -143,7 +171,11 @@ impl AppShell {
     }
 }
 
+// Khối `impl` liên kết hành vi của `AppShell` với các trait hoặc method được khai báo bên trong.
 impl Render for AppShell {
+    // Hàm `render` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `render` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
         let screen = self.screen;
@@ -234,6 +266,9 @@ impl Render for AppShell {
     }
 }
 
+// Hàm `ocr_result_view` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ocr_result_view` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn ocr_result_view(ocr: Entity<BillView>, cx: &App) -> impl IntoElement {
     let (step, completed, text) = ocr.read_with(cx, |view: &BillView, _| {
         view.selected_ocr_view_state()
@@ -301,6 +336,9 @@ fn ocr_result_view(ocr: Entity<BillView>, cx: &App) -> impl IntoElement {
         ))
 }
 
+// Hàm `ocr_page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ocr_page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
     h_resizable("ocr-split")
         .child(
@@ -328,6 +366,9 @@ fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+// Hàm `history_page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `history_page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn history_page(history: Entity<HistoryView>) -> AnyElement {
     div()
         .id("screen-history")
@@ -338,6 +379,9 @@ fn history_page(history: Entity<HistoryView>) -> AnyElement {
         .into_any_element()
 }
 
+// Hàm `settings_page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `settings_page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn settings_page(cx: &App) -> AnyElement {
     div()
         .id("screen-settings")
@@ -349,6 +393,9 @@ fn settings_page(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// Hàm `app_window_options` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `app_window_options` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn app_window_options() -> WindowOptions {
     TitleBar::window_options()
 }
@@ -366,6 +413,7 @@ pub fn open_app_window(cx: &mut App) -> Task<Result<(AnyWindowHandle, Entity<App
     })
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::{
@@ -378,6 +426,9 @@ mod tests {
         App, AppContext as _, ElementId, MouseButton, TestAppContext, Window, init, px, size,
     };
 
+    // Hàm `click_labeled` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `click_labeled` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn click_labeled(window: &mut Window, label: &str, cx: &mut App) {
         let pos = window
             .within("app-sidebar")
@@ -389,6 +440,9 @@ mod tests {
         window.pointer_up(pos, MouseButton::Left, cx);
     }
 
+    // Hàm `open_shell` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `open_shell` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn open_shell(
         cx: &mut TestAppContext,
     ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
@@ -413,6 +467,9 @@ mod tests {
         (handle, view)
     }
 
+    // Hàm `title_bar_window_options_are_custom_modern` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `title_bar_window_options_are_custom_modern` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn title_bar_window_options_are_custom_modern() {
         let options = app_window_options();
@@ -422,21 +479,33 @@ mod tests {
         assert!(titlebar.title.is_none());
     }
 
+    // Hàm `window_title_is_vietnamese` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `window_title_is_vietnamese` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn window_title_is_vietnamese() {
         assert_eq!(WINDOW_TITLE, "OCR hóa đơn");
     }
 
+    // Hàm `default_screen_is_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `default_screen_is_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn default_screen_is_ocr() {
         assert_eq!(AppScreen::default(), AppScreen::Ocr);
     }
 
+    // Hàm `preview_pane_starts_wider_than_image` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `preview_pane_starts_wider_than_image` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn preview_pane_starts_wider_than_image() {
         assert!(OCR_PREVIEW_PANE_INITIAL > OCR_IMAGE_PANE_INITIAL);
     }
 
+    // Hàm `windows_msvc_flags_are_present` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `windows_msvc_flags_are_present` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn windows_msvc_flags_are_present() {
         let config = include_str!("../../../.cargo/config.toml");
@@ -444,6 +513,9 @@ mod tests {
         assert!(config.contains("+crt-static"));
     }
 
+    // Hàm `init_once_opens_one_window_with_root_and_title_bar` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `init_once_opens_one_window_with_root_and_title_bar` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn init_once_opens_one_window_with_root_and_title_bar(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -463,6 +535,9 @@ mod tests {
         .unwrap();
     }
 
+    // Hàm `refuses_a_second_window` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `refuses_a_second_window` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     #[should_panic(expected = "không mở cửa sổ thứ hai")]
     fn refuses_a_second_window(cx: &mut TestAppContext) {
@@ -470,10 +545,16 @@ mod tests {
         let _ = cx.update(open_app_window);
     }
 
+    // Hàm `resize_handle_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `resize_handle_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn resize_handle_id() -> ElementId {
         ElementId::NamedInteger("resizable-handle".into(), 0)
     }
 
+    // Hàm `ocr_is_default_with_resizable_split` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `ocr_is_default_with_resizable_split` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn ocr_is_default_with_resizable_split(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -502,6 +583,9 @@ mod tests {
         .unwrap();
     }
 
+    // Hàm `settings_gear_replaces_page_in_same_window` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `settings_gear_replaces_page_in_same_window` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn settings_gear_replaces_page_in_same_window(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -524,6 +608,9 @@ mod tests {
         });
     }
 
+    // Hàm `three_screens_share_one_window` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `three_screens_share_one_window` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn three_screens_share_one_window(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -564,6 +651,9 @@ mod tests {
         });
     }
 
+    // Hàm `settings_page_shows_vietnamese_theme_and_density` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `settings_page_shows_vietnamese_theme_and_density` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn settings_page_shows_vietnamese_theme_and_density(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -587,6 +677,9 @@ mod tests {
         });
     }
 
+    // Hàm `ocr_page_has_attachment_and_dialog_controls` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `ocr_page_has_attachment_and_dialog_controls` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn ocr_page_has_attachment_and_dialog_controls(cx: &mut TestAppContext) {
         let (handle, _) = open_shell(cx);
@@ -602,6 +695,9 @@ mod tests {
         .unwrap();
     }
 
+    // Hàm `dialog_open_shows_image_and_shimmer_for_png` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `dialog_open_shows_image_and_shimmer_for_png` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn dialog_open_shows_image_and_shimmer_for_png(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -645,6 +741,9 @@ mod tests {
         });
     }
 
+    // Hàm `attachment_center_click_prompts_only_once` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `attachment_center_click_prompts_only_once` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn attachment_center_click_prompts_only_once(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -673,6 +772,9 @@ mod tests {
         });
     }
 
+    // Hàm `attachment_open_refuses_heic` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `attachment_open_refuses_heic` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn attachment_open_refuses_heic(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -704,6 +806,9 @@ mod tests {
         });
     }
 
+    // Hàm `history_page_lists_sessions_without_notes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `history_page_lists_sessions_without_notes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn history_page_lists_sessions_without_notes(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);
@@ -744,6 +849,9 @@ mod tests {
         .unwrap();
     }
 
+    // Hàm `two_bills_show_carousel` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `two_bills_show_carousel` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn two_bills_show_carousel(cx: &mut TestAppContext) {
         let (handle, view) = open_shell(cx);

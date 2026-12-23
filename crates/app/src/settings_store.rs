@@ -1,24 +1,49 @@
+//! Persistence cho settings trên đĩa và credential store của hệ điều hành. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{fmt, fs, io::Write, path::PathBuf, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
 use crate::settings::AppSettings;
 
+/// Enum `CredentialError` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `CredentialError` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CredentialError {
     Unavailable,
 }
 
+/// Trait `CredentialStore` định nghĩa hợp đồng hành vi để các kiểu liên quan có thể được dùng thông qua cùng một interface.
+/// Usage: implement `CredentialStore` cho kiểu cần tích hợp, sau đó truyền kiểu đó vào API yêu cầu contract này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub(crate) trait CredentialStore: Send + Sync {
+    // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn get(&self, reference: &str) -> Result<Option<String>, CredentialError>;
+    // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn put(&self, reference: &str, secret: &str) -> Result<(), CredentialError>;
+    // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn delete(&self, reference: &str) -> Result<(), CredentialError>;
 }
 
+// Kiểu `SystemCredentials` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `SystemCredentials` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct SystemCredentials;
 
+// Khối `impl` liên kết hành vi của `SystemCredentials` với các trait hoặc method được khai báo bên trong.
 #[cfg(all(not(test), any(target_os = "macos", target_os = "windows")))]
 impl CredentialStore for SystemCredentials {
+    // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn get(&self, reference: &str) -> Result<Option<String>, CredentialError> {
         let entry =
             keyring::Entry::new("bill-ocr", reference).map_err(|_| CredentialError::Unavailable)?;
@@ -29,12 +54,18 @@ impl CredentialStore for SystemCredentials {
         }
     }
 
+    // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn put(&self, reference: &str, secret: &str) -> Result<(), CredentialError> {
         keyring::Entry::new("bill-ocr", reference)
             .and_then(|entry| entry.set_password(secret))
             .map_err(|_| CredentialError::Unavailable)
     }
 
+    // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn delete(&self, reference: &str) -> Result<(), CredentialError> {
         match keyring::Entry::new("bill-ocr", reference).and_then(|entry| entry.delete_credential())
         {
@@ -44,19 +75,32 @@ impl CredentialStore for SystemCredentials {
     }
 }
 
+// Khối `impl` liên kết hành vi của `SystemCredentials` với các trait hoặc method được khai báo bên trong.
 #[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
 impl CredentialStore for SystemCredentials {
+    // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn get(&self, _: &str) -> Result<Option<String>, CredentialError> {
         Err(CredentialError::Unavailable)
     }
+    // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn put(&self, _: &str, _: &str) -> Result<(), CredentialError> {
         Err(CredentialError::Unavailable)
     }
+    // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn delete(&self, _: &str) -> Result<(), CredentialError> {
         Err(CredentialError::Unavailable)
     }
 }
 
+/// Enum `CredentialStatus` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `CredentialStatus` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CredentialStatus {
     Missing,
@@ -64,7 +108,11 @@ pub(crate) enum CredentialStatus {
     Unavailable,
 }
 
+// Khối `impl` liên kết hành vi của `CredentialStatus` với các trait hoặc method được khai báo bên trong.
 impl CredentialStatus {
+    /// Hàm `message` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `message` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn message(self) -> &'static str {
         match self {
             Self::Missing => "Chưa có API key",
@@ -74,24 +122,41 @@ impl CredentialStatus {
     }
 }
 
+/// Kiểu `SecretReplacement` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `SecretReplacement` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Default)]
 pub(crate) struct SecretReplacement(String);
 
+// Khối `impl` liên kết hành vi của `SecretReplacement` với các trait hoặc method được khai báo bên trong.
 impl SecretReplacement {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn new(secret: &str) -> Self {
         Self(secret.to_owned())
     }
+    /// Hàm `is_empty` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `is_empty` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 }
 
+// Khối `impl` liên kết hành vi của `fmt` với các trait hoặc method được khai báo bên trong.
 impl fmt::Debug for SecretReplacement {
+    // Hàm `fmt` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `fmt` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("SecretReplacement([REDACTED])")
     }
 }
 
+// Kiểu `Preferences` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Preferences` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Preferences {
@@ -100,6 +165,9 @@ struct Preferences {
     credential_ref: Option<String>,
 }
 
+// Kiểu `LegacyPreferences` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `LegacyPreferences` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LegacyPreferences {
@@ -108,6 +176,9 @@ struct LegacyPreferences {
     credential_ref: Option<String>,
 }
 
+/// Kiểu `LoadedSettings` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `LoadedSettings` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
 pub(crate) struct LoadedSettings {
     settings: AppSettings,
@@ -117,37 +188,63 @@ pub(crate) struct LoadedSettings {
     needs_migration: bool,
 }
 
+// Khối `impl` liên kết hành vi của `LoadedSettings` với các trait hoặc method được khai báo bên trong.
 impl LoadedSettings {
+    /// Hàm `settings` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `settings` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn settings(&self) -> &AppSettings {
         &self.settings
     }
+    /// Hàm `credential_ref` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `credential_ref` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(test)]
     pub(crate) fn credential_ref(&self) -> Option<&str> {
         self.credential_ref.as_deref()
     }
+    /// Hàm `credential_status` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `credential_status` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn credential_status(&self) -> CredentialStatus {
         self.credential_status
     }
+    /// Hàm `needs_migration` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `needs_migration` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn needs_migration(&self) -> bool {
         self.needs_migration
     }
 }
 
+/// Kiểu `SaveReport` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `SaveReport` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
 pub(crate) struct SaveReport {
     cleanup_warning: Option<&'static str>,
     replaced_key: bool,
 }
 
+// Khối `impl` liên kết hành vi của `SaveReport` với các trait hoặc method được khai báo bên trong.
 impl SaveReport {
+    /// Hàm `cleanup_warning` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `cleanup_warning` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn cleanup_warning(&self) -> Option<&'static str> {
         self.cleanup_warning
     }
+    /// Hàm `replaced_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `replaced_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn replaced_key(&self) -> bool {
         self.replaced_key
     }
 }
 
+/// Kiểu `SettingsStore` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `SettingsStore` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub(crate) struct SettingsStore {
     directory: PathBuf,
     credentials: Arc<dyn CredentialStore>,
@@ -159,7 +256,11 @@ pub(crate) struct SettingsStore {
     commit_gate: std::sync::Mutex<Option<Arc<CommitGateState>>>,
 }
 
+// Khối `impl` liên kết hành vi của `SettingsStore` với các trait hoặc method được khai báo bên trong.
 impl SettingsStore {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn new(directory: PathBuf, credentials: Arc<dyn CredentialStore>) -> Self {
         Self {
             directory,
@@ -173,6 +274,9 @@ impl SettingsStore {
         }
     }
 
+    /// Hàm `system` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `system` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(not(test))]
     pub(crate) fn system() -> Result<Self, &'static str> {
         let dirs = directories::ProjectDirs::from("", "", "bill-ocr")
@@ -183,6 +287,9 @@ impl SettingsStore {
         ))
     }
 
+    /// Hàm `system` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `system` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(test)]
     pub(crate) fn system() -> Result<Self, &'static str> {
         // Old UI tests must never read personal preferences or the native vault.
@@ -239,6 +346,9 @@ impl SettingsStore {
         }
     }
 
+    /// Hàm `load` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `load` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn load(&self) -> Result<LoadedSettings, &'static str> {
         let (preferences, needs_migration) = self.read_preferences()?;
         let credential_status = match preferences.credential_ref.as_deref() {
@@ -258,6 +368,9 @@ impl SettingsStore {
         })
     }
 
+    /// Hàm `save` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `save` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn save(
         &self,
         settings: &AppSettings,
@@ -301,6 +414,9 @@ impl SettingsStore {
         })
     }
 
+    // Hàm `commit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `commit` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn commit(&self, preferences: &Preferences) -> Result<(), &'static str> {
         fs::create_dir_all(&self.directory).map_err(|_| "Không thể tạo thư mục cấu hình")?;
         let mut temp = tempfile::NamedTempFile::new_in(&self.directory)
@@ -326,12 +442,18 @@ impl SettingsStore {
         Ok(())
     }
 
+    /// Hàm `fail_next_commit_for_test` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `fail_next_commit_for_test` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(test)]
     pub(crate) fn fail_next_commit_for_test(&self) {
         self.fail_commit
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// Hàm `wait_for_commit_for_test` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `wait_for_commit_for_test` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(test)]
     pub(crate) async fn wait_for_commit_for_test(&self) {
         let gate = self.commit_gate.lock().unwrap().take();
@@ -350,6 +472,9 @@ impl SettingsStore {
         }
     }
 
+    /// Hàm `pause_next_commit_for_test` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `pause_next_commit_for_test` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(test)]
     pub(crate) fn pause_next_commit_for_test(&self) -> CommitGate {
         let state = Arc::new(CommitGateState::default());
@@ -358,6 +483,9 @@ impl SettingsStore {
     }
 }
 
+// Kiểu `CommitGateState` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `CommitGateState` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[cfg(test)]
 #[derive(Default)]
 struct CommitGateState {
@@ -365,14 +493,24 @@ struct CommitGateState {
     state: std::sync::Mutex<(bool, bool, Option<std::task::Waker>)>,
 }
 
+/// Kiểu `CommitGate` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `CommitGate` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[cfg(test)]
 pub(crate) struct CommitGate(Arc<CommitGateState>);
 
+// Khối `impl` liên kết hành vi của `CommitGate` với các trait hoặc method được khai báo bên trong.
 #[cfg(test)]
 impl CommitGate {
+    /// Hàm `is_waiting` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `is_waiting` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn is_waiting(&self) -> bool {
         self.0.state.lock().unwrap().0
     }
+    /// Hàm `release` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `release` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub(crate) fn release(&self) {
         let waker = {
             let mut state = self.0.state.lock().unwrap();
@@ -385,8 +523,12 @@ impl CommitGate {
     }
 }
 
+// Khối `impl` liên kết hành vi của `CommitGate` với các trait hoặc method được khai báo bên trong.
 #[cfg(test)]
 impl Drop for CommitGate {
+    // Hàm `drop` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `drop` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn drop(&mut self) {
         self.release();
     }

@@ -1,3 +1,6 @@
+//! Module `tests` của crate `components`, chứa các kiểu và hàm phục vụ capability tương ứng. Crate liên quan: `components`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::component::{Disableable as _, Icon, IconName, button::ButtonVariants as _};
@@ -9,8 +12,15 @@ use gpui_kit::{
 
 use crate::IconButton;
 
+// Kiểu `Harness` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Harness` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct Harness(Rc<Cell<usize>>);
+// Khối `impl` liên kết hành vi của `Harness` với các trait hoặc method được khai báo bên trong.
 impl Render for Harness {
+    // Hàm `render` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `render` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let clicks = self.0.clone();
         let disabled_clicks = self.0.clone();
@@ -33,6 +43,9 @@ impl Render for Harness {
     }
 }
 
+// Hàm `icon_buttons_expose_tooltip_name_and_activate_only_when_enabled` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `icon_buttons_expose_tooltip_name_and_activate_only_when_enabled` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn icon_buttons_expose_tooltip_name_and_activate_only_when_enabled(cx: &mut TestAppContext) {
     let clicks = Rc::new(Cell::new(0));

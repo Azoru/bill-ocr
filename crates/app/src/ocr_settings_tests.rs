@@ -27,9 +27,18 @@ use crate::settings_store::{
 };
 use crate::shell::{AppScreen, AppShell, open_app_window};
 
+// Hằng `OLD_KEY` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `OLD_KEY` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const OLD_KEY: &str = "fake-key-cũ-ễ-😀";
+// Hằng `NEW_KEY` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `NEW_KEY` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const NEW_KEY: &str = "fake-key-mới-ế-😀";
 
+// Hàm `app_settings_global_reads_the_registered_snapshot` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `app_settings_global_reads_the_registered_snapshot` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn app_settings_global_reads_the_registered_snapshot(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -46,6 +55,9 @@ fn app_settings_global_reads_the_registered_snapshot(cx: &mut TestAppContext) {
     });
 }
 
+// Hàm `app_settings_global_mut_updates_the_registered_snapshot` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `app_settings_global_mut_updates_the_registered_snapshot` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn app_settings_global_mut_updates_the_registered_snapshot(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -59,6 +71,9 @@ fn app_settings_global_mut_updates_the_registered_snapshot(cx: &mut TestAppConte
     });
 }
 
+// Kiểu `CredentialState` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `CredentialState` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Default)]
 struct CredentialState {
     keys: BTreeMap<String, String>,
@@ -68,10 +83,17 @@ struct CredentialState {
     fail_delete: bool,
 }
 
+// Kiểu `FakeCredentials` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `FakeCredentials` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Default)]
 struct FakeCredentials(Arc<Mutex<CredentialState>>);
 
+// Khối `impl` liên kết hành vi của `FakeCredentials` với các trait hoặc method được khai báo bên trong.
 impl CredentialStore for FakeCredentials {
+    // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn get(&self, reference: &str) -> Result<Option<String>, CredentialError> {
         let mut state = self.0.lock().unwrap();
         state.calls.push("get");
@@ -81,6 +103,9 @@ impl CredentialStore for FakeCredentials {
         Ok(state.keys.get(reference).cloned())
     }
 
+    // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn put(&self, reference: &str, secret: &str) -> Result<(), CredentialError> {
         let mut state = self.0.lock().unwrap();
         state.calls.push("put");
@@ -91,6 +116,9 @@ impl CredentialStore for FakeCredentials {
         Ok(())
     }
 
+    // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn delete(&self, reference: &str) -> Result<(), CredentialError> {
         let mut state = self.0.lock().unwrap();
         state.calls.push("delete");
@@ -102,13 +130,20 @@ impl CredentialStore for FakeCredentials {
     }
 }
 
+// Kiểu `Fixture` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Fixture` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct Fixture {
     dir: tempfile::TempDir,
     credentials: FakeCredentials,
     store: Arc<SettingsStore>,
 }
 
+// Khối `impl` liên kết hành vi của `Fixture` với các trait hoặc method được khai báo bên trong.
 impl Fixture {
+    // Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let credentials = FakeCredentials::default();
@@ -123,10 +158,16 @@ impl Fixture {
         }
     }
 
+    // Hàm `file` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `file` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn file(&self) -> std::path::PathBuf {
         self.dir.path().join("settings.json")
     }
 
+    // Hàm `seed` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `seed` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn seed(&self) {
         self.store
             .save(&AppSettings::default(), &SecretReplacement::new(OLD_KEY))
@@ -134,6 +175,9 @@ impl Fixture {
         self.credentials.0.lock().unwrap().calls.clear();
     }
 
+    // Hàm `write_legacy` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `write_legacy` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn write_legacy(&self) {
         self.credentials
             .0
@@ -152,6 +196,9 @@ impl Fixture {
     }
 }
 
+// Hàm `changed_settings` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `changed_settings` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn changed_settings() -> AppSettings {
     AppSettings::new(
         ThemePreference::Dark,
@@ -160,6 +207,9 @@ fn changed_settings() -> AppSettings {
     )
 }
 
+// Hàm `absent_preferences_load_defaults_without_writing_or_touching_credentials` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `absent_preferences_load_defaults_without_writing_or_touching_credentials` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn absent_preferences_load_defaults_without_writing_or_touching_credentials() {
     let fixture = Fixture::new();
@@ -170,6 +220,9 @@ fn absent_preferences_load_defaults_without_writing_or_touching_credentials() {
     assert!(fixture.credentials.0.lock().unwrap().calls.is_empty());
 }
 
+// Hàm `disk_round_trip_restores_appearance_and_ocr_together` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `disk_round_trip_restores_appearance_and_ocr_together` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn disk_round_trip_restores_appearance_and_ocr_together() {
     let fixture = Fixture::new();
@@ -187,6 +240,9 @@ fn disk_round_trip_restores_appearance_and_ocr_together() {
     assert_eq!(loaded.credential_status(), CredentialStatus::Configured);
 }
 
+// Hàm `empty_replacement_retains_old_reference_and_does_not_access_vault_on_save` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `empty_replacement_retains_old_reference_and_does_not_access_vault_on_save` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn empty_replacement_retains_old_reference_and_does_not_access_vault_on_save() {
     let fixture = Fixture::new();
@@ -219,6 +275,9 @@ fn empty_replacement_retains_old_reference_and_does_not_access_vault_on_save() {
     );
 }
 
+// Hàm `preferences_and_debug_never_contain_secret_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `preferences_and_debug_never_contain_secret_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn preferences_and_debug_never_contain_secret_text() {
     let fixture = Fixture::new();
@@ -240,6 +299,9 @@ fn preferences_and_debug_never_contain_secret_text() {
     }
 }
 
+// Hàm `failed_credential_write_leaves_existing_file_and_key_intact` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `failed_credential_write_leaves_existing_file_and_key_intact` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn failed_credential_write_leaves_existing_file_and_key_intact() {
     let fixture = Fixture::new();
@@ -256,6 +318,9 @@ fn failed_credential_write_leaves_existing_file_and_key_intact() {
     assert_eq!(fixture.credentials.0.lock().unwrap().keys, keys);
 }
 
+// Hàm `failed_file_commit_cleans_new_key_but_keeps_old_file_and_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `failed_file_commit_cleans_new_key_but_keeps_old_file_and_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn failed_file_commit_cleans_new_key_but_keeps_old_file_and_key() {
     let fixture = Fixture::new();
@@ -276,6 +341,9 @@ fn failed_file_commit_cleans_new_key_but_keeps_old_file_and_key() {
     assert_eq!(state.calls, ["put", "delete"]);
 }
 
+// Hàm `successful_replacement_commits_new_reference_and_removes_old_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `successful_replacement_commits_new_reference_and_removes_old_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn successful_replacement_commits_new_reference_and_removes_old_key() {
     let fixture = Fixture::new();
@@ -300,6 +368,9 @@ fn successful_replacement_commits_new_reference_and_removes_old_key() {
     assert_eq!(state.keys.get(new_ref).map(String::as_str), Some(NEW_KEY));
 }
 
+// Hàm `cleanup_error_after_commit_is_warning_not_failed_save` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `cleanup_error_after_commit_is_warning_not_failed_save` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn cleanup_error_after_commit_is_warning_not_failed_save() {
     let fixture = Fixture::new();
@@ -315,6 +386,9 @@ fn cleanup_error_after_commit_is_warning_not_failed_save() {
     assert_eq!(loaded.credential_status(), CredentialStatus::Configured);
 }
 
+// Hàm `dangling_reference_is_missing_not_configured` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `dangling_reference_is_missing_not_configured` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn dangling_reference_is_missing_not_configured() {
     let fixture = Fixture::new();
@@ -326,6 +400,9 @@ fn dangling_reference_is_missing_not_configured() {
     );
 }
 
+// Hàm `locked_vault_does_not_prevent_loading_or_saving_nonsecret_settings` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `locked_vault_does_not_prevent_loading_or_saving_nonsecret_settings` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn locked_vault_does_not_prevent_loading_or_saving_nonsecret_settings() {
     let fixture = Fixture::new();
@@ -346,6 +423,9 @@ fn locked_vault_does_not_prevent_loading_or_saving_nonsecret_settings() {
     );
 }
 
+// Hàm `legacy_ocr_is_loaded_without_writes_and_migrated_only_on_apply` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `legacy_ocr_is_loaded_without_writes_and_migrated_only_on_apply` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn legacy_ocr_is_loaded_without_writes_and_migrated_only_on_apply() {
     let fixture = Fixture::new();
@@ -374,6 +454,9 @@ fn legacy_ocr_is_loaded_without_writes_and_migrated_only_on_apply() {
     );
 }
 
+// Hàm `current_file_has_precedence_over_legacy_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `current_file_has_precedence_over_legacy_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn current_file_has_precedence_over_legacy_ocr() {
     let fixture = Fixture::new();
@@ -388,6 +471,9 @@ fn current_file_has_precedence_over_legacy_ocr() {
     );
 }
 
+// Hàm `corrupt_or_future_current_file_is_not_replaced_or_hidden_by_legacy` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `corrupt_or_future_current_file_is_not_replaced_or_hidden_by_legacy` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn corrupt_or_future_current_file_is_not_replaced_or_hidden_by_legacy() {
     for contents in ["{broken-json", r#"{"version":999}"#] {
@@ -406,6 +492,9 @@ fn corrupt_or_future_current_file_is_not_replaced_or_hidden_by_legacy() {
     }
 }
 
+// Hàm `corrupt_legacy_file_cannot_be_silently_overwritten` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `corrupt_legacy_file_cannot_be_silently_overwritten` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn corrupt_legacy_file_cannot_be_silently_overwritten() {
     let fixture = Fixture::new();
@@ -420,6 +509,9 @@ fn corrupt_legacy_file_cannot_be_silently_overwritten() {
     assert!(!fixture.file().exists());
 }
 
+// Hàm `draft_rejects_invalid_queue_limits_before_persistence` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `draft_rejects_invalid_queue_limits_before_persistence` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn draft_rejects_invalid_queue_limits_before_persistence() {
     for input in ["", "0", "-1", "1.5", "184467440737095516160000", "ễ😀"] {
@@ -432,6 +524,9 @@ fn draft_rejects_invalid_queue_limits_before_persistence() {
     }
 }
 
+// Hàm `draft_rejects_unsupported_provider_and_blank_model` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `draft_rejects_unsupported_provider_and_blank_model` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn draft_rejects_unsupported_provider_and_blank_model() {
     let mut draft = SettingsDraft::from(&AppSettings::default());
@@ -442,6 +537,9 @@ fn draft_rejects_unsupported_provider_and_blank_model() {
     assert!(draft.validate().is_err());
 }
 
+// Hàm `api_key_setting_value_is_a_stable_two_times_length_mask` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `api_key_setting_value_is_a_stable_two_times_length_mask` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn api_key_setting_value_is_a_stable_two_times_length_mask() {
     let mut draft = SettingsDraft::from(&AppSettings::default());
@@ -455,6 +553,9 @@ fn api_key_setting_value_is_a_stable_two_times_length_mask() {
     assert_eq!(draft.api_key_display(), mask);
 }
 
+// Hàm `reentering_the_api_key_mask_does_not_replace_the_secret` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `reentering_the_api_key_mask_does_not_replace_the_secret` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn reentering_the_api_key_mask_does_not_replace_the_secret() {
     let mut draft = SettingsDraft::from(&AppSettings::default());
@@ -467,6 +568,9 @@ fn reentering_the_api_key_mask_does_not_replace_the_secret() {
     assert_eq!(draft.api_key_display(), mask);
 }
 
+// Hàm `click_label` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `click_label` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn click_label(window: &mut Window, label: &str, cx: &mut App) {
     let position = window.find_by_label(label).bounds().center();
     window.pointer_move(position, None, cx);
@@ -475,6 +579,9 @@ fn click_label(window: &mut Window, label: &str, cx: &mut App) {
     window.render_frame(cx);
 }
 
+// Hàm `focus_input` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `focus_input` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn focus_input(window: &mut Window, label: &'static str, cx: &mut App) {
     let (group, item) = match label {
         "API key" => ("group-0", "item-2"),
@@ -513,6 +620,9 @@ fn focus_input(window: &mut Window, label: &'static str, cx: &mut App) {
     }
 }
 
+// Hàm `open_settings` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `open_settings` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 async fn open_settings(
     cx: &mut TestAppContext,
     fixture: &Fixture,
@@ -546,6 +656,9 @@ async fn open_settings(
     (handle, view)
 }
 
+// Hàm `appearance_and_ocr_draft_share_one_apply_and_survive_navigation` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `appearance_and_ocr_draft_share_one_apply_and_survive_navigation` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 async fn appearance_and_ocr_draft_share_one_apply_and_survive_navigation(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
@@ -646,6 +759,9 @@ async fn appearance_and_ocr_draft_share_one_apply_and_survive_navigation(cx: &mu
     });
 }
 
+// Hàm `model_dropdown_and_masked_key_apply_without_claiming_a_service_update` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `model_dropdown_and_masked_key_apply_without_claiming_a_service_update` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 async fn model_dropdown_and_masked_key_apply_without_claiming_a_service_update(
     cx: &mut TestAppContext,
@@ -736,6 +852,9 @@ async fn model_dropdown_and_masked_key_apply_without_claiming_a_service_update(
     );
 }
 
+// Hàm `failed_apply_preserves_active_revision_and_draft_for_retry` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `failed_apply_preserves_active_revision_and_draft_for_retry` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 async fn failed_apply_preserves_active_revision_and_draft_for_retry(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
@@ -778,6 +897,9 @@ async fn failed_apply_preserves_active_revision_and_draft_for_retry(cx: &mut Tes
     );
 }
 
+// Hàm `pending_apply_rejects_duplicate_submit_and_field_edits` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `pending_apply_rejects_duplicate_submit_and_field_edits` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 async fn pending_apply_rejects_duplicate_submit_and_field_edits(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
@@ -828,6 +950,9 @@ async fn pending_apply_rejects_duplicate_submit_and_field_edits(cx: &mut TestApp
     );
 }
 
+// Hàm `invalid_input_apply_keeps_active_and_does_not_write` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `invalid_input_apply_keeps_active_and_does_not_write` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 async fn invalid_input_apply_keeps_active_and_does_not_write(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
@@ -862,6 +987,9 @@ async fn invalid_input_apply_keeps_active_and_does_not_write(cx: &mut TestAppCon
     assert!(fixture.credentials.0.lock().unwrap().calls.is_empty());
 }
 
+// Hàm `unchanged_apply_does_not_write_or_increment_revision` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `unchanged_apply_does_not_write_or_increment_revision` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 async fn unchanged_apply_does_not_write_or_increment_revision(cx: &mut TestAppContext) {
     let fixture = Fixture::new();

@@ -1,3 +1,6 @@
+//! Điểm vào của binary ứng dụng; khởi tạo logging rồi chuyển quyền cho app shell. Crate liên quan: `heroicons-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use serde_json::{Value, json};
 use std::{
     env,
@@ -12,14 +15,27 @@ use std::{
 };
 use tungstenite::{Message, WebSocket, connect, stream::MaybeTlsStream};
 
+// Hằng `SITE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `SITE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const SITE: &str = "https://heroicons.com/";
+// Alias `Result` đặt tên miền cho một kiểu kỹ thuật để các hàm trong module dễ đọc và nhất quán hơn.
+// Usage: dùng `Result` thay cho kiểu nền trong chữ ký hàm và các cấu trúc dữ liệu liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+// Kiểu `Browser` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Browser` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct Browser {
     child: Child,
     profile: PathBuf,
 }
+// Khối `impl` liên kết hành vi của `Browser` với các trait hoặc method được khai báo bên trong.
 impl Drop for Browser {
+    // Hàm `drop` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `drop` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -27,11 +43,18 @@ impl Drop for Browser {
     }
 }
 
+// Kiểu `Cdp` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Cdp` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct Cdp {
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     next: u64,
 }
+// Khối `impl` liên kết hành vi của `Cdp` với các trait hoặc method được khai báo bên trong.
 impl Cdp {
+    // Hàm `call` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `call` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
         self.next += 1;
         let id = self.next;
@@ -55,6 +78,9 @@ impl Cdp {
             return Ok(value["result"].clone());
         }
     }
+    // Hàm `eval` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `eval` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn eval(&mut self, expression: &str) -> Result<Value> {
         let value = self.call(
             "Runtime.evaluate",
@@ -67,6 +93,9 @@ impl Cdp {
     }
 }
 
+// Hàm `chrome_path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `chrome_path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn chrome_path() -> String {
     if cfg!(target_os = "macos") {
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into()
@@ -80,6 +109,9 @@ fn chrome_path() -> String {
     }
 }
 
+// Hàm `start` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `start` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn start(chrome: &str, url: &str) -> Result<(Browser, Cdp)> {
     let profile = env::temp_dir().join(format!(
         "heroicons-cli-{}-{}",
@@ -187,6 +219,9 @@ fn start(chrome: &str, url: &str) -> Result<(Browser, Cdp)> {
     Ok((browser, cdp))
 }
 
+// Hàm `export` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `export` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn export(cdp: &mut Cdp, output: &Path) -> Result<()> {
     for variant in ["outline", "solid", "mini", "micro"] {
         let select = format!(
@@ -213,9 +248,15 @@ fn export(cdp: &mut Cdp, output: &Path) -> Result<()> {
             let name_js = serde_json::to_string(name)?;
             let script = format!(
                 r#"(async()=>{{
+                // Hằng `name` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+                // Usage: đọc `name` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+                // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
                 const name={name_js}, button=document.getElementById(name+'-btn');
                 if(!button) throw Error('icon button missing: '+name);
                 await navigator.clipboard.writeText('');
+                // Hằng `deadline` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+                // Usage: đọc `deadline` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+                // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
                 const deadline=Date.now()+5000; let item;
                 while(!(item=document.getElementById(name+'-svg'))) {{
                     if(Date.now()>deadline) throw Error('Copy SVG control missing: '+name);
@@ -241,6 +282,9 @@ fn export(cdp: &mut Cdp, output: &Path) -> Result<()> {
     Ok(())
 }
 
+// Hàm `run` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `run` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn run() -> Result<()> {
     let mut output = PathBuf::from("assets/icons");
     let mut chrome = chrome_path();
@@ -263,6 +307,9 @@ fn run() -> Result<()> {
     let (_browser, mut cdp) = start(&chrome, &url)?;
     export(&mut cdp, &output)
 }
+// Hàm `main` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `main` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn main() {
     if let Err(error) = run() {
         eprintln!("heroicons-cli: {error}");

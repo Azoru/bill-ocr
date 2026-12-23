@@ -1,3 +1,6 @@
+//! Controller và view settings cho provider, model, API key và queue OCR. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use gpui_kit::component::{
     Disableable as _,
     button::Button,
@@ -9,6 +12,9 @@ use ocr::SUPPORTED_OCR_MODELS;
 
 use crate::settings::settings_controller;
 
+// Hàm `number_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `number_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn number_text(value: f64) -> String {
     if value.fract() == 0.0 {
         format!("{value:.0}")
@@ -17,6 +23,9 @@ fn number_text(value: f64) -> String {
     }
 }
 
+/// Hàm `page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub(crate) fn page(cx: &App) -> SettingPage {
     let entity = settings_controller(cx);
     let controller = entity.read(cx);

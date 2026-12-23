@@ -1,3 +1,6 @@
+//! Đọc và ghi toàn bộ BillWorkspace vào SQLite, bao gồm note, decorations và OCR state. Crate liên quan: `bills`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -7,6 +10,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::model::{Bill, BillId, BillWorkspace, Session, SessionId};
 use crate::note::{ListKind, NoteDecorations};
 
+/// Enum `PersistenceError` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `PersistenceError` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
 pub enum PersistenceError {
     Sql(rusqlite::Error),
@@ -14,24 +20,39 @@ pub enum PersistenceError {
     InvalidData(String),
 }
 
+// Khối `impl` liên kết hành vi của `From` với các trait hoặc method được khai báo bên trong.
 impl From<rusqlite::Error> for PersistenceError {
+    // Hàm `from` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from(error: rusqlite::Error) -> Self {
         Self::Sql(error)
     }
 }
 
+// Khối `impl` liên kết hành vi của `From` với các trait hoặc method được khai báo bên trong.
 impl From<std::io::Error> for PersistenceError {
+    // Hàm `from` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from(error: std::io::Error) -> Self {
         Self::Io(error)
     }
 }
 
+/// Kiểu `WorkspaceStore` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `WorkspaceStore` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
 pub struct WorkspaceStore {
     connection: Connection,
 }
 
+// Khối `impl` liên kết hành vi của `WorkspaceStore` với các trait hoặc method được khai báo bên trong.
 impl WorkspaceStore {
+    /// Hàm `open` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `open` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn open(path: &Path) -> Result<Self, PersistenceError> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -42,6 +63,9 @@ impl WorkspaceStore {
         Ok(store)
     }
 
+    /// Hàm `in_memory` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `in_memory` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn in_memory() -> Result<Self, PersistenceError> {
         let connection = Connection::open_in_memory()?;
         let store = Self { connection };
@@ -49,6 +73,9 @@ impl WorkspaceStore {
         Ok(store)
     }
 
+    /// Hàm `default_path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `default_path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn default_path() -> PathBuf {
         let base = if cfg!(debug_assertions) {
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
@@ -61,10 +88,16 @@ impl WorkspaceStore {
         base.join("data").join("workspace.sqlite")
     }
 
+    /// Hàm `open_default` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `open_default` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn open_default() -> Result<Self, PersistenceError> {
         Self::open(&Self::default_path())
     }
 
+    // Hàm `initialize` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `initialize` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn initialize(&self) -> Result<(), PersistenceError> {
         self.connection.execute_batch(
             "PRAGMA foreign_keys = ON;
@@ -98,6 +131,9 @@ impl WorkspaceStore {
         Ok(())
     }
 
+    /// Hàm `save` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `save` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn save(&self, workspace: &BillWorkspace) -> Result<(), PersistenceError> {
         let transaction = self.connection.unchecked_transaction()?;
         transaction.execute_batch(
@@ -153,6 +189,9 @@ impl WorkspaceStore {
         Ok(())
     }
 
+    /// Hàm `load` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `load` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn load(&self) -> Result<BillWorkspace, PersistenceError> {
         let mut workspace = BillWorkspace::new();
         let session_count: i64 =
@@ -238,6 +277,9 @@ impl WorkspaceStore {
         Ok(workspace)
     }
 
+    // Hàm `meta_u64` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `meta_u64` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn meta_u64(&self, key: &str) -> Result<Option<u64>, PersistenceError> {
         self.connection
             .query_row(
@@ -255,14 +297,23 @@ impl WorkspaceStore {
     }
 }
 
+// Hàm `to_sql_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `to_sql_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn to_sql_id(id: u64) -> Result<i64, PersistenceError> {
     i64::try_from(id).map_err(|_| PersistenceError::InvalidData("ID exceeds SQLite range".into()))
 }
 
+// Hàm `from_sql_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `from_sql_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn from_sql_id(id: i64) -> Result<u64, PersistenceError> {
     u64::try_from(id).map_err(|_| PersistenceError::InvalidData("negative ID in SQLite".into()))
 }
 
+// Hàm `ocr_columns` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ocr_columns` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn ocr_columns(bill: &Bill) -> (i64, Option<&str>, Option<&str>) {
     let job = bill.ocr();
     let state = match job.state() {
@@ -278,6 +329,9 @@ fn ocr_columns(bill: &Bill) -> (i64, Option<&str>, Option<&str>) {
     )
 }
 
+// Hàm `restore_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `restore_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn restore_ocr(
     bill: &mut Bill,
     source: String,
@@ -317,6 +371,9 @@ fn restore_ocr(
     }
 }
 
+// Hàm `encode_decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `encode_decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn encode_decorations(decorations: &NoteDecorations) -> String {
     let ranges = |items: &[std::ops::Range<usize>]| {
         items
@@ -349,6 +406,9 @@ fn encode_decorations(decorations: &NoteDecorations) -> String {
     )
 }
 
+// Hàm `decode_decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `decode_decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn decode_decorations(value: &str) -> Result<NoteDecorations, PersistenceError> {
     let mut parts = value.split('|');
     let parse_ranges =

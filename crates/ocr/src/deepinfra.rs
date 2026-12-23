@@ -1,3 +1,6 @@
+//! Client DeepInfra, JSON schema, validation và chuyển response thành OcrDocument. Crate liên quan: `ocr`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{collections::BTreeMap, fmt, path::Path, time::Instant};
 
 use async_openai::{
@@ -17,13 +20,37 @@ use serde_json::{Value, json};
 
 use crate::{document::OcrDocument, queue::RequestPermit};
 
+/// Hằng `DEEPINFRA_BASE_URL` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEEPINFRA_BASE_URL` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEEPINFRA_BASE_URL: &str = "https://api.deepinfra.com/v1/openai";
+/// Hằng `DEFAULT_DEEPINFRA_MODEL` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DEEPINFRA_MODEL` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DEEPINFRA_MODEL: &str = "Qwen/Qwen3-VL-235B-A22B-Instruct";
+/// Hằng `SUPPORTED_OCR_MODELS` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `SUPPORTED_OCR_MODELS` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const SUPPORTED_OCR_MODELS: &[(&str, &str)] = &[("Qwen/Qwen3-VL-235B-A22B-Instruct", DEFAULT_DEEPINFRA_MODEL), ("Qwen3-VL-30B-A3B-Instruct", "Qwen/Qwen3-VL-30B-A3B-Instruct")];
+/// Hằng `DEFAULT_DEEPINFRA_TEMPERATURE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DEEPINFRA_TEMPERATURE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DEEPINFRA_TEMPERATURE: f32 = 0.0;
+/// Hằng `DEFAULT_DEEPINFRA_RETRIES` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DEEPINFRA_RETRIES` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DEEPINFRA_RETRIES: usize = 3;
+/// Hằng `MIN_DEEPINFRA_TEMPERATURE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `MIN_DEEPINFRA_TEMPERATURE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const MIN_DEEPINFRA_TEMPERATURE: f32 = 0.0;
+/// Hằng `MAX_DEEPINFRA_TEMPERATURE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `MAX_DEEPINFRA_TEMPERATURE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const MAX_DEEPINFRA_TEMPERATURE: f32 = 2.0;
+/// Hằng `DEFAULT_DEEPINFRA_SYSTEM_PROMPT` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DEEPINFRA_SYSTEM_PROMPT` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DEEPINFRA_SYSTEM_PROMPT: &str = r#"Bạn là chuyên gia OCR chứng từ và hóa đơn Việt Nam, chuyên trích xuất dữ liệu có cấu trúc từ ảnh.
 
 Bối cảnh:
@@ -71,10 +98,16 @@ Trong ví dụ, `row_count` là 4 nhưng `rows` chỉ có row_index 0, 1 và 3; 
 - Trước khi trả JSON, tự kiểm tra bounds của page, table, column, row, cell và footer. Mọi bbox phải nằm trong kích thước pixel của page; nếu phát hiện sai lệch thì sửa lại hệ tọa độ theo ảnh, không trả JSON mâu thuẫn.
 - Không chuẩn hóa tài liệu thành seller, buyer, items hoặc totals; phải giữ cấu trúc bảng thực tế để tái tạo Excel.
 - Chỉ trả về JSON đúng theo schema. Định dạng output bắt buộc: chỉ trả về đúng một JSON object hợp lệ theo schema; JSON compact phải nằm trên một dòng duy nhất, không pretty-print, không xuống dòng, không tab và không thêm whitespace ngoài các chuỗi JSON; không trả về Markdown hoặc code fence, không thêm giải thích hoặc văn bản ngoài JSON. Không được chèn ký tự hoặc token nào trước hay sau JSON."#;
+/// Hằng `DEFAULT_DEEPINFRA_HUMAN_PROMPT` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DEEPINFRA_HUMAN_PROMPT` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DEEPINFRA_HUMAN_PROMPT: &str = r#"Hãy đọc ảnh chứng từ đính kèm và tái tạo cấu trúc nhìn thấy của tài liệu theo JSON Schema.
 
 Trước khi trích xuất, xác định kích thước pixel thật của ảnh và dùng chính kích thước đó cho `pages.width`/`pages.height`; không đổi tỷ lệ và không dùng bbox để sửa kích thước page. Quét toàn bộ text nhìn thấy trước, rồi trả lời `has_national_header` và `has_national_motto` là true hoặc false dựa trên bằng chứng; chỉ khi true mới điền chi tiết tương ứng, còn false phải để chi tiết là null. Tên tiêu đề, ngày phát hành, đơn vị phát hành, tên cột và cell chỉ được lấy từ text thực sự nhìn thấy và đọc được; không đặt tên tạm hoặc suy luận. Nếu bảng có khung nhưng text không đọc được, vẫn giữ columns, row_count, cells, bbox và merged spans. `rows` chỉ chứa dòng có nội dung và giữ `row_index`; dòng trống hoàn toàn không đưa vào `rows`, số dòng trống là `row_count - số dòng có nội dung`. Cell có chữ đọc được dùng wrapper compact gồm `value`, `confidence` và `bbox`; cell có chữ nhìn thấy nhưng khó đọc dùng `value: null`, confidence dưới 0.5 và bbox; cell trống trong một row có dữ liệu vẫn phải dùng `value: null`. Mỗi cell là một vùng độc lập: chỉ điền value khi text nằm trong chính bbox của cell đó; tuyệt đối không copy value, confidence hoặc bbox từ cell hàng/cột lân cận, từ tiêu đề hoặc từ quy luật nghiệp vụ. `confidence` là mức chắc chắn rằng toàn bộ value được đọc đúng từng ký tự từ chính vùng bbox của field hoặc cell đó, không phải mức độ phù hợp theo ngữ cảnh. Không dùng confidence để biểu thị mức phù hợp với tiêu đề cột, hàng lân cận, quy luật nghiệp vụ hoặc mức chắc chắn rằng cell nên có dữ liệu. Nếu chỉ chắc chắn một phần, có ký tự mờ, bị che hoặc phải suy luận từ ngữ cảnh, không được trả confidence cao; hãy để value là null và confidence dưới 0.5. Nếu value được suy ra từ cell khác hoặc từ quy luật bảng thì không được trả value. Diễn giải confidence: 0.95–1.00 nghĩa là tất cả ký tự rõ và đã được kiểm tra trực tiếp trong bbox; 0.80–0.94 nghĩa là phần lớn ký tự rõ, có một ít mờ nhưng vẫn đọc được trực tiếp; 0.50–0.79 nghĩa là còn nghi ngờ một hoặc nhiều ký tự nhưng value vẫn đọc được trực tiếp; 0.00–0.49 nghĩa là không đọc chắc chắn và value phải là null. Không có `source` hoặc text lồng bên trong. Cuối cùng phân loại footer vào đúng ba collection `key_value_pairs`, `signature_regions`, `text_regions`; `key_value_pairs` tối đa 10 cặp, không lặp hoặc chia nhỏ cùng một vùng. Trước khi trả JSON, tự kiểm tra bounds và sửa lại hệ tọa độ nếu cần để mọi bbox nằm trong page. Giữ nguyên văn bản tiếng Việt và chỉ ghi nhận những gì thực sự xuất hiện trong ảnh. Chỉ trả về JSON đúng theo schema. Định dạng output bắt buộc: chỉ trả về đúng một JSON object hợp lệ theo schema; JSON compact phải nằm trên một dòng duy nhất, không pretty-print, không xuống dòng, không tab và không thêm whitespace ngoài các chuỗi JSON; không trả về Markdown hoặc code fence, không thêm giải thích hoặc văn bản ngoài JSON. Không được chèn ký tự hoặc token nào trước hay sau JSON."#;
 
+/// Kiểu `DeepInfraConfig` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `DeepInfraConfig` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone)]
 pub struct DeepInfraConfig {
     api_key: String,
@@ -84,7 +117,11 @@ pub struct DeepInfraConfig {
     retries: usize,
 }
 
+// Khối `impl` liên kết hành vi của `fmt` với các trait hoặc method được khai báo bên trong.
 impl fmt::Debug for DeepInfraConfig {
+    // Hàm `fmt` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `fmt` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("DeepInfraConfig")
@@ -97,7 +134,11 @@ impl fmt::Debug for DeepInfraConfig {
     }
 }
 
+// Khối `impl` liên kết hành vi của `DeepInfraConfig` với các trait hoặc method được khai báo bên trong.
 impl DeepInfraConfig {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new(api_key: impl Into<String>) -> Result<Self, DeepInfraError> {
         Self::new_with_options(
             api_key,
@@ -108,6 +149,9 @@ impl DeepInfraConfig {
         )
     }
 
+    /// Hàm `new_with_options` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new_with_options` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new_with_options(
         api_key: impl Into<String>,
         model: impl Into<String>,
@@ -140,6 +184,9 @@ impl DeepInfraConfig {
         })
     }
 
+    /// Hàm `from_environment` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `from_environment` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn from_environment(model: Option<String>) -> Result<Self, DeepInfraError> {
         let api_key =
             std::env::var("DEEPINFRA_API_KEY").map_err(|_| DeepInfraError::MissingApiKey)?;
@@ -152,23 +199,38 @@ impl DeepInfraConfig {
         )
     }
 
+    /// Hàm `model` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `model` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn model(&self) -> &str {
         &self.model
     }
 
+    /// Hàm `temperature` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `temperature` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn temperature(&self) -> f32 {
         self.temperature
     }
 
+    /// Hàm `streaming` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `streaming` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn streaming(&self) -> bool {
         self.streaming
     }
 
+    /// Hàm `retries` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `retries` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn retries(&self) -> usize {
         self.retries
     }
 }
 
+/// Kiểu `DeepInfraReport` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `DeepInfraReport` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone, Serialize)]
 pub struct DeepInfraReport {
     pub backend: String,
@@ -177,6 +239,9 @@ pub struct DeepInfraReport {
     pub timings_ms: BTreeMap<String, f64>,
 }
 
+/// Enum `DeepInfraError` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `DeepInfraError` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
 pub enum DeepInfraError {
     MissingApiKey,
@@ -190,7 +255,11 @@ pub enum DeepInfraError {
     InvalidResponse(String),
 }
 
+// Khối `impl` liên kết hành vi của `fmt` với các trait hoặc method được khai báo bên trong.
 impl fmt::Display for DeepInfraError {
+    // Hàm `fmt` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `fmt` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingApiKey => write!(formatter, "DEEPINFRA_API_KEY is not set or empty"),
@@ -213,14 +282,22 @@ impl fmt::Display for DeepInfraError {
     }
 }
 
+// Khối `impl` liên kết hành vi của `std` với các trait hoặc method được khai báo bên trong.
 impl std::error::Error for DeepInfraError {}
 
+// Khối `impl` liên kết hành vi của `From` với các trait hoặc method được khai báo bên trong.
 impl From<std::io::Error> for DeepInfraError {
+    // Hàm `from` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from(error: std::io::Error) -> Self {
         Self::Io(error)
     }
 }
 
+/// Hàm `image_mime_type` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `image_mime_type` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn image_mime_type(path: &Path) -> Option<&'static str> {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some(extension) if extension.eq_ignore_ascii_case("png") => Some("image/png"),
@@ -233,14 +310,23 @@ pub fn image_mime_type(path: &Path) -> Option<&'static str> {
     }
 }
 
+/// Hàm `build_image_data_url` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `build_image_data_url` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn build_image_data_url(mime_type: &str, bytes: &[u8]) -> String {
     format!("data:{mime_type};base64,{}", STANDARD.encode(bytes))
 }
 
+// Hàm `nullable` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `nullable` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn nullable(schema: Value) -> Value {
     json!({"anyOf": [schema, {"type": "null"}]})
 }
 
+// Hàm `bbox_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bbox_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bbox_schema() -> Value {
     json!({
         "type": "array",
@@ -250,6 +336,9 @@ fn bbox_schema() -> Value {
     })
 }
 
+// Hàm `wrapper_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `wrapper_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn wrapper_schema(value_schema: Value) -> Value {
     json!({
         "type": "object",
@@ -263,14 +352,23 @@ fn wrapper_schema(value_schema: Value) -> Value {
     })
 }
 
+// Hàm `nullable_wrapper` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `nullable_wrapper` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn nullable_wrapper(value_schema: Value) -> Value {
     nullable(wrapper_schema(value_schema))
 }
 
+// Hàm `index_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `index_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn index_schema() -> Value {
     json!({"type": "integer", "minimum": 0})
 }
 
+// Hàm `metadata_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `metadata_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn metadata_schema() -> Value {
     let mut properties = serde_json::Map::new();
     for field in ["title", "issued_date", "issuer_name"] {
@@ -300,6 +398,9 @@ fn metadata_schema() -> Value {
     })
 }
 
+// Hàm `page_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `page_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn page_schema() -> Value {
     json!({
         "type": "object",
@@ -313,6 +414,9 @@ fn page_schema() -> Value {
     })
 }
 
+// Hàm `column_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `column_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn column_schema() -> Value {
     json!({
         "type": "object",
@@ -326,6 +430,9 @@ fn column_schema() -> Value {
     })
 }
 
+// Hàm `cell_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `cell_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn cell_schema() -> Value {
     json!({
         "type": "object",
@@ -341,6 +448,9 @@ fn cell_schema() -> Value {
     })
 }
 
+// Hàm `row_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `row_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn row_schema() -> Value {
     json!({
         "type": "object",
@@ -355,6 +465,9 @@ fn row_schema() -> Value {
     })
 }
 
+// Hàm `table_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `table_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn table_schema() -> Value {
     json!({
         "type": "object",
@@ -371,6 +484,9 @@ fn table_schema() -> Value {
     })
 }
 
+// Hàm `footer_key_value_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `footer_key_value_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn footer_key_value_schema() -> Value {
     json!({
         "type": "object",
@@ -386,6 +502,9 @@ fn footer_key_value_schema() -> Value {
     })
 }
 
+// Hàm `footer_signature_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `footer_signature_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn footer_signature_schema() -> Value {
     json!({
         "type": "object",
@@ -401,6 +520,9 @@ fn footer_signature_schema() -> Value {
     })
 }
 
+// Hàm `footer_text_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `footer_text_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn footer_text_schema() -> Value {
     json!({
         "type": "object",
@@ -415,6 +537,9 @@ fn footer_text_schema() -> Value {
     })
 }
 
+// Hàm `footer_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `footer_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn footer_schema() -> Value {
     json!({
         "type": "object",
@@ -428,6 +553,9 @@ fn footer_schema() -> Value {
     })
 }
 
+/// Hàm `structured_output_schema` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `structured_output_schema` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn structured_output_schema() -> Value {
     json!({
         "type": "object",
@@ -442,6 +570,9 @@ pub fn structured_output_schema() -> Value {
     })
 }
 
+// Hàm `validate_bbox` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_bbox` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_bbox(value: &Value, path: &str) -> Result<(), DeepInfraError> {
     let bbox = value
         .as_array()
@@ -465,6 +596,9 @@ fn validate_bbox(value: &Value, path: &str) -> Result<(), DeepInfraError> {
     Ok(())
 }
 
+// Hàm `validate_wrapper` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_wrapper` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_wrapper(value: &Value, path: &str) -> Result<(), DeepInfraError> {
     if value.is_null() {
         return Ok(());
@@ -505,6 +639,9 @@ fn validate_wrapper(value: &Value, path: &str) -> Result<(), DeepInfraError> {
     )
 }
 
+// Hàm `validate_index` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_index` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_index(value: &Value, path: &str, expected: usize) -> Result<(), DeepInfraError> {
     let actual = value.as_u64().and_then(|value| usize::try_from(value).ok());
     if actual != Some(expected) {
@@ -515,6 +652,9 @@ fn validate_index(value: &Value, path: &str, expected: usize) -> Result<(), Deep
     Ok(())
 }
 
+// Hàm `validate_page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_page(page: &Value, index: usize) -> Result<(), DeepInfraError> {
     let object = page.as_object().ok_or_else(|| {
         DeepInfraError::InvalidResponse(format!("pages[{index}] must be an object"))
@@ -537,6 +677,9 @@ fn validate_page(page: &Value, index: usize) -> Result<(), DeepInfraError> {
     Ok(())
 }
 
+// Hàm `validate_metadata` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_metadata` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_metadata(metadata: &Value) -> Result<(), DeepInfraError> {
     let object = metadata.as_object().ok_or_else(|| {
         DeepInfraError::InvalidResponse("document_metadata must be an object".into())
@@ -587,6 +730,9 @@ fn validate_metadata(metadata: &Value) -> Result<(), DeepInfraError> {
     Ok(())
 }
 
+// Hàm `validate_column` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_column` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_column(column: &Value, index: usize) -> Result<(), DeepInfraError> {
     let object = column.as_object().ok_or_else(|| {
         DeepInfraError::InvalidResponse(format!("columns[{index}] must be an object"))
@@ -608,6 +754,9 @@ fn validate_column(column: &Value, index: usize) -> Result<(), DeepInfraError> {
     )
 }
 
+// Hàm `validate_row` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_row` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_row(
     row: &Value,
     index: usize,
@@ -753,6 +902,9 @@ fn validate_row(
     Ok((next_occupied, has_content))
 }
 
+// Hàm `validate_table` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_table` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_table(table: &Value, index: usize, page_count: usize) -> Result<(), DeepInfraError> {
     let object = table.as_object().ok_or_else(|| {
         DeepInfraError::InvalidResponse(format!("tables[{index}] must be an object"))
@@ -848,6 +1000,9 @@ fn validate_table(table: &Value, index: usize, page_count: usize) -> Result<(), 
     Ok(())
 }
 
+// Hàm `bbox_coordinates` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bbox_coordinates` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bbox_coordinates(value: &Value) -> Option<[f64; 4]> {
     let values = value
         .as_array()?
@@ -857,6 +1012,9 @@ fn bbox_coordinates(value: &Value) -> Option<[f64; 4]> {
     Some([values[0], values[1], values[2], values[3]])
 }
 
+// Hàm `bboxes_overlap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bboxes_overlap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bboxes_overlap(left: &Value, right: &Value) -> bool {
     let Some(left) = bbox_coordinates(left) else {
         return false;
@@ -867,6 +1025,9 @@ fn bboxes_overlap(left: &Value, right: &Value) -> bool {
     left[0] < right[2] && right[0] < left[2] && left[1] < right[3] && right[1] < left[3]
 }
 
+// Hàm `bbox_inside_page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bbox_inside_page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bbox_inside_page(bbox: &Value, page: &Value) -> bool {
     let Some(bbox) = bbox_coordinates(bbox) else {
         return false;
@@ -876,6 +1037,9 @@ fn bbox_inside_page(bbox: &Value, page: &Value) -> bool {
     bbox[2] <= width && bbox[3] <= height
 }
 
+// Hàm `validate_footer_region_bounds` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_footer_region_bounds` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_footer_region_bounds(
     object: &serde_json::Map<String, Value>,
     path: &str,
@@ -913,6 +1077,9 @@ fn validate_footer_region_bounds(
     Ok(())
 }
 
+// Hàm `validate_footer_regions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_footer_regions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_footer_regions(
     footer: &Value,
     pages: &[Value],
@@ -1012,6 +1179,9 @@ fn validate_footer_regions(
     Ok(())
 }
 
+// Hàm `validate_document_shape` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `validate_document_shape` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn validate_document_shape(document: &Value) -> Result<(), DeepInfraError> {
     let object = document.as_object().ok_or_else(|| {
         DeepInfraError::InvalidResponse("structured response root must be an object".into())
@@ -1045,6 +1215,9 @@ fn validate_document_shape(document: &Value) -> Result<(), DeepInfraError> {
     Ok(())
 }
 
+// Hàm `parse_vietnamese_vnd_integer` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `parse_vietnamese_vnd_integer` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn parse_vietnamese_vnd_integer(value: &str) -> Result<i64, DeepInfraError> {
     let normalized = value
         .trim()
@@ -1068,6 +1241,9 @@ fn parse_vietnamese_vnd_integer(value: &str) -> Result<i64, DeepInfraError> {
     })
 }
 
+/// Hàm `calculate_subtotal` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `calculate_subtotal` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn calculate_subtotal(
     document: &Value,
     source_item_indices: &[usize],
@@ -1101,6 +1277,9 @@ pub fn calculate_subtotal(
     })
 }
 
+/// Hàm `parse_and_finalize_document` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `parse_and_finalize_document` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn parse_and_finalize_document(document: Value) -> Result<Value, DeepInfraError> {
     validate_document_shape(&document)?;
 
@@ -1194,6 +1373,9 @@ pub fn parse_and_finalize_document(document: Value) -> Result<Value, DeepInfraEr
     Ok(document)
 }
 
+/// Hàm `parse_document` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `parse_document` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn parse_document(text: &str) -> Result<OcrDocument, DeepInfraError> {
     let document: Value = serde_json::from_str(text).map_err(|error| {
         DeepInfraError::InvalidResponse(format!("model returned invalid JSON: {error}"))
@@ -1204,6 +1386,9 @@ pub fn parse_document(text: &str) -> Result<OcrDocument, DeepInfraError> {
     })
 }
 
+// Hàm `build_request` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `build_request` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn build_request(
     config: &DeepInfraConfig,
     image_url: String,
@@ -1252,6 +1437,9 @@ fn build_request(
         .map_err(|error| DeepInfraError::Request(error.to_string()))
 }
 
+/// Hàm `join_stream_chunks` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `join_stream_chunks` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn join_stream_chunks<I>(chunks: I) -> String
 where
     I: IntoIterator<Item = Option<&'static str>>,
@@ -1259,6 +1447,9 @@ where
     chunks.into_iter().flatten().collect()
 }
 
+// Hàm `extract_response_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `extract_response_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn extract_response_text(
     response: &async_openai::types::chat::CreateChatCompletionResponse,
 ) -> Result<String, DeepInfraError> {
@@ -1272,6 +1463,9 @@ fn extract_response_text(
         })
 }
 
+// Hàm `request_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `request_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 async fn request_text(
     client: &Client<OpenAIConfig>,
     request: async_openai::types::chat::CreateChatCompletionRequest,
@@ -1307,6 +1501,9 @@ async fn request_text(
     Ok(text)
 }
 
+/// Hàm `run_deepinfra_document` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `run_deepinfra_document` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub async fn run_deepinfra_document(
     config: &DeepInfraConfig,
     image_path: &Path,
@@ -1315,6 +1512,9 @@ pub async fn run_deepinfra_document(
     parse_document(&report.text)
 }
 
+/// Hàm `run_deepinfra_document_with_permit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `run_deepinfra_document_with_permit` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub async fn run_deepinfra_document_with_permit(
     config: &DeepInfraConfig,
     image_path: &Path,
@@ -1324,6 +1524,9 @@ pub async fn run_deepinfra_document_with_permit(
     parse_document(&report.text)
 }
 
+/// Hàm `run_deepinfra` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `run_deepinfra` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub async fn run_deepinfra(
     config: &DeepInfraConfig,
     image_path: &Path,
@@ -1331,6 +1534,9 @@ pub async fn run_deepinfra(
     run_deepinfra_with_permit(config, image_path, None).await
 }
 
+// Hàm `run_deepinfra_with_permit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `run_deepinfra_with_permit` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 async fn run_deepinfra_with_permit(
     config: &DeepInfraConfig,
     image_path: &Path,
@@ -1398,16 +1604,23 @@ async fn run_deepinfra_with_permit(
     })
 }
 
+// Kiểu `_SchemaMarker` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `_SchemaMarker` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Deserialize)]
 struct _SchemaMarker {
     #[allow(dead_code)]
     value: String,
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // Hàm `vnd_integer_parser_accepts_dots_and_rejects_decimals` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `vnd_integer_parser_accepts_dots_and_rejects_decimals` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn vnd_integer_parser_accepts_dots_and_rejects_decimals() {
         assert_eq!(
@@ -1417,6 +1630,9 @@ mod tests {
         assert!(parse_vietnamese_vnd_integer("1.234,50").is_err());
     }
 
+    // Hàm `table_prompt_treats_each_cell_as_an_independent_evidence_region` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `table_prompt_treats_each_cell_as_an_independent_evidence_region` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn table_prompt_treats_each_cell_as_an_independent_evidence_region() {
         assert!(DEFAULT_DEEPINFRA_SYSTEM_PROMPT.contains("Mỗi cell là một vùng độc lập"));
@@ -1427,6 +1643,9 @@ mod tests {
         );
     }
 
+    // Hàm `table_prompt_has_partial_row_example_with_null_cells` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `table_prompt_has_partial_row_example_with_null_cells` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn table_prompt_has_partial_row_example_with_null_cells() {
         assert!(DEFAULT_DEEPINFRA_SYSTEM_PROMPT.contains("row có dữ liệu nhưng cell 2 và 3 trống"));
@@ -1434,6 +1653,9 @@ mod tests {
         assert!(DEFAULT_DEEPINFRA_SYSTEM_PROMPT.contains("không được lấy dữ liệu từ dòng lân cận"));
     }
 
+    // Hàm `prompts_require_compact_json_without_markdown_or_extra_whitespace` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `prompts_require_compact_json_without_markdown_or_extra_whitespace` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn prompts_require_compact_json_without_markdown_or_extra_whitespace() {
         for prompt in [
@@ -1447,6 +1669,9 @@ mod tests {
         }
     }
 
+    // Hàm `prompts_define_confidence_as_character_accuracy_in_the_own_bbox` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `prompts_define_confidence_as_character_accuracy_in_the_own_bbox` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn prompts_define_confidence_as_character_accuracy_in_the_own_bbox() {
         for prompt in [

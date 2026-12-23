@@ -1,3 +1,6 @@
+//! Pipeline OCR cục bộ điều phối detector, recognizer, layout và kết quả báo cáo. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
@@ -18,13 +21,34 @@ use crate::postprocess::{
 };
 use crate::recognition::{decode_ctc, preprocess_recognition, read_dictionary};
 
+/// Hằng `DEFAULT_MAX_DETECTION_SIDE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_MAX_DETECTION_SIDE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_MAX_DETECTION_SIDE: u32 = 1_280;
+/// Hằng `DEFAULT_DETECTION_THRESHOLD` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DETECTION_THRESHOLD` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DETECTION_THRESHOLD: f32 = 0.2;
+/// Hằng `DEFAULT_DETECTION_BOX_THRESHOLD` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DETECTION_BOX_THRESHOLD` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DETECTION_BOX_THRESHOLD: f32 = 0.45;
+/// Hằng `DEFAULT_RECOGNITION_THRESHOLD` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_RECOGNITION_THRESHOLD` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_RECOGNITION_THRESHOLD: f32 = 0.0;
+/// Hằng `DEFAULT_LAYOUT_CONFIDENCE_THRESHOLD` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_LAYOUT_CONFIDENCE_THRESHOLD` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_LAYOUT_CONFIDENCE_THRESHOLD: f32 = 0.5;
+/// Hằng `DEFAULT_DICTIONARY_FILE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `DEFAULT_DICTIONARY_FILE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const DEFAULT_DICTIONARY_FILE: &str = "ppocr_keys_v1.txt";
 
+/// Hàm `resolve_dictionary_path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `resolve_dictionary_path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn resolve_dictionary_path(
     explicit: Option<&Path>,
     recognizer_path: &Path,
@@ -40,12 +64,18 @@ pub fn resolve_dictionary_path(
     )
 }
 
+/// Kiểu `DetectionOutput` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `DetectionOutput` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone)]
 pub struct DetectionOutput {
     pub shape: Vec<usize>,
     pub values: Vec<f32>,
 }
 
+/// Hàm `validate_detection_output` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `validate_detection_output` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn validate_detection_output(output: &DetectionOutput) -> Result<(), PipelineError> {
     if output.shape.len() < 3 || output.values.is_empty() {
         return Err(PipelineError::ModelOutput(format!(
@@ -64,6 +94,9 @@ pub fn validate_detection_output(output: &DetectionOutput) -> Result<(), Pipelin
     Ok(())
 }
 
+/// Kiểu `TextRegion` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `TextRegion` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone, Serialize)]
 pub struct TextRegion {
     pub box_points: [[f32; 2]; 4],
@@ -71,12 +104,18 @@ pub struct TextRegion {
     pub confidence: f32,
 }
 
+/// Kiểu `RecognitionOutput` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `RecognitionOutput` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone)]
 pub struct RecognitionOutput {
     pub region: TextRegion,
     pub source_index: usize,
 }
 
+/// Kiểu `OcrReport` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `OcrReport` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone, Serialize)]
 pub struct OcrReport {
     pub image_width: u32,
@@ -88,7 +127,11 @@ pub struct OcrReport {
     pub layout: Option<Vec<LayoutRegion>>,
 }
 
+// Khối `impl` liên kết hành vi của `OcrReport` với các trait hoặc method được khai báo bên trong.
 impl OcrReport {
+    /// Hàm `with_layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `with_layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn with_layout(
         image_width: u32,
         image_height: u32,
@@ -106,11 +149,17 @@ impl OcrReport {
         }
     }
 
+    /// Hàm `to_json` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `to_json` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(self)
     }
 }
 
+/// Enum `PipelineError` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `PipelineError` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
 pub enum PipelineError {
     Image(image::ImageError),
@@ -121,7 +170,11 @@ pub enum PipelineError {
     Recognition(String),
 }
 
+// Khối `impl` liên kết hành vi của `std` với các trait hoặc method được khai báo bên trong.
 impl std::fmt::Display for PipelineError {
+    // Hàm `fmt` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `fmt` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Image(error) => write!(formatter, "image error: {error}"),
@@ -134,26 +187,42 @@ impl std::fmt::Display for PipelineError {
     }
 }
 
+// Khối `impl` liên kết hành vi của `std` với các trait hoặc method được khai báo bên trong.
 impl std::error::Error for PipelineError {}
 
+// Khối `impl` liên kết hành vi của `From` với các trait hoặc method được khai báo bên trong.
 impl From<image::ImageError> for PipelineError {
+    // Hàm `from` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from(error: image::ImageError) -> Self {
         Self::Image(error)
     }
 }
 
+// Khối `impl` liên kết hành vi của `From` với các trait hoặc method được khai báo bên trong.
 impl From<std::io::Error> for PipelineError {
+    // Hàm `from` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from(error: std::io::Error) -> Self {
         Self::Io(error)
     }
 }
 
+// Khối `impl` liên kết hành vi của `From` với các trait hoặc method được khai báo bên trong.
 impl From<ort::Error> for PipelineError {
+    // Hàm `from` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from(error: ort::Error) -> Self {
         Self::Model(error)
     }
 }
 
+/// Kiểu `OcrPipeline` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `OcrPipeline` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub struct OcrPipeline {
     detector: Session,
     recognizer: Session,
@@ -166,7 +235,11 @@ pub struct OcrPipeline {
     layout_threshold: f32,
 }
 
+// Khối `impl` liên kết hành vi của `OcrPipeline` với các trait hoặc method được khai báo bên trong.
 impl OcrPipeline {
+    /// Hàm `load` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `load` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn load(
         detector_path: &Path,
         recognizer_path: &Path,
@@ -202,6 +275,9 @@ impl OcrPipeline {
         })
     }
 
+    /// Hàm `with_options` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `with_options` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn with_options(
         mut self,
         max_detection_side: u32,
@@ -214,6 +290,9 @@ impl OcrPipeline {
         self
     }
 
+    /// Hàm `with_layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `with_layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn with_layout(
         mut self,
         layout_path: &Path,
@@ -229,6 +308,9 @@ impl OcrPipeline {
         Ok(self)
     }
 
+    /// Hàm `run` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `run` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn run(&mut self, image_path: &Path) -> Result<OcrReport, PipelineError> {
         let image = image::open(image_path)?;
         let (original_width, original_height) = image.dimensions();
@@ -343,6 +425,9 @@ impl OcrPipeline {
     }
 }
 
+/// Hàm `order_recognition_results` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `order_recognition_results` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn order_recognition_results(mut results: Vec<RecognitionOutput>) -> Vec<RecognitionOutput> {
     results.sort_by(|left, right| {
         let left_y = left
@@ -381,6 +466,9 @@ pub fn order_recognition_results(mut results: Vec<RecognitionOutput>) -> Vec<Rec
     results
 }
 
+// Hàm `preprocess_detection` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `preprocess_detection` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn preprocess_detection(image: &DynamicImage, max_side: u32) -> (Array4<f32>, u32, u32, u32, u32) {
     let (resized_width, resized_height) =
         resize_for_detection(image.width(), image.height(), max_side);
@@ -406,12 +494,18 @@ fn preprocess_detection(image: &DynamicImage, max_side: u32) -> (Array4<f32>, u3
     (tensor, width, height, resized_width, resized_height)
 }
 
+// Kiểu `ProbabilityMap` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `ProbabilityMap` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct ProbabilityMap {
     width: usize,
     height: usize,
     values: Vec<f32>,
 }
 
+// Hàm `extract_probability_map` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `extract_probability_map` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn extract_probability_map(
     outputs: &ort::session::SessionOutputs<'_>,
 ) -> Result<ProbabilityMap, PipelineError> {
@@ -449,6 +543,9 @@ fn extract_probability_map(
     })
 }
 
+// Hàm `extract_layout_output` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `extract_layout_output` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn extract_layout_output(
     outputs: &ort::session::SessionOutputs<'_>,
 ) -> Result<LayoutModelOutput, PipelineError> {
@@ -480,6 +577,9 @@ fn extract_layout_output(
     })
 }
 
+// Hàm `extract_recognition_logits` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `extract_recognition_logits` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn extract_recognition_logits(
     outputs: &ort::session::SessionOutputs<'_>,
 ) -> Result<Vec<Vec<f32>>, PipelineError> {
@@ -505,6 +605,9 @@ fn extract_recognition_logits(
     Ok(values.chunks(classes).map(<[f32]>::to_vec).collect())
 }
 
+// Hàm `crop_box` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `crop_box` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn crop_box(image: &DynamicImage, points: [[f32; 2]; 4]) -> RgbImage {
     let min_x = points
         .iter()
@@ -531,16 +634,23 @@ fn crop_box(image: &DynamicImage, points: [[f32; 2]; 4]) -> RgbImage {
     image.crop_imm(min_x, min_y, width, height).to_rgb8()
 }
 
+/// Hàm `load_image_dimensions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `load_image_dimensions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[allow(dead_code)]
 pub fn load_image_dimensions(path: &Path) -> Result<(u32, u32), PipelineError> {
     Ok(image::image_dimensions(path)?)
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::postprocess::BinaryComponent;
 
+    // Hàm `preprocess_detection_uses_nchw` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `preprocess_detection_uses_nchw` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn preprocess_detection_uses_nchw() {
         let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(8, 4, image::Rgb([255, 0, 0])));
@@ -552,6 +662,9 @@ mod tests {
         assert!((tensor[[0, 0, 0, 0]] - ((1.0 - 0.485) / 0.229)).abs() < 0.01);
     }
 
+    // Hàm `detector_output_accepts_batch_height_width_layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `detector_output_accepts_batch_height_width_layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn detector_output_accepts_batch_height_width_layout() {
         let output = DetectionOutput {
@@ -562,6 +675,9 @@ mod tests {
         validate_detection_output(&output).expect("three-dimensional probability maps are valid");
     }
 
+    // Hàm `detector_component_with_three_pixels_on_each_axis_meets_minimum_size` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `detector_component_with_three_pixels_on_each_axis_meets_minimum_size` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn detector_component_with_three_pixels_on_each_axis_meets_minimum_size() {
         let component = BinaryComponent {

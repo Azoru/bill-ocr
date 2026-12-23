@@ -1,3 +1,6 @@
+//! Model thuần dữ liệu cho rich-text decoration, range Unicode và block/list style. Crate liên quan: `components`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::ops::Range;
 
 /// Optional Unicode-scalar cap. `None` means unlimited (RTE default).
@@ -8,10 +11,16 @@ pub fn clamp_chars(text: &str, max: Option<usize>) -> String {
     }
 }
 
+/// Hàm `char_len` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `char_len` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn char_len(text: &str) -> usize {
     text.chars().count()
 }
 
+/// Hàm `insert_chars` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `insert_chars` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn insert_chars(text: &str, at: usize, chunk: &str, max: Option<usize>) -> Option<String> {
     if chunk.is_empty() {
         return Some(text.to_string());
@@ -41,6 +50,9 @@ pub fn insert_chars(text: &str, at: usize, chunk: &str, max: Option<usize>) -> O
     Some(out)
 }
 
+/// Enum `RteCommand` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `RteCommand` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RteCommand {
     Bold,
@@ -54,6 +66,9 @@ pub enum RteCommand {
     FontSize(u8),
 }
 
+/// Enum `ListKind` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `ListKind` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ListKind {
     #[default]
@@ -62,6 +77,9 @@ pub enum ListKind {
     Numbered,
 }
 
+/// Kiểu `StickyStyle` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `StickyStyle` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StickyStyle {
     pub bold: bool,
@@ -76,6 +94,9 @@ pub struct BlockMark {
     pub indent: bool,
 }
 
+/// Kiểu `RteDecorations` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `RteDecorations` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RteDecorations {
     pub bold: Vec<Range<usize>>,
@@ -86,6 +107,9 @@ pub struct RteDecorations {
     pub lines: Vec<BlockMark>,
 }
 
+/// Hàm `floor_char_boundary` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `floor_char_boundary` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn floor_char_boundary(s: &str, mut i: usize) -> usize {
     if i >= s.len() {
         return s.len();
@@ -96,6 +120,9 @@ pub fn floor_char_boundary(s: &str, mut i: usize) -> usize {
     i
 }
 
+/// Hàm `line_bounds` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `line_bounds` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn line_bounds(text: &str, offset: usize) -> Range<usize> {
     let offset = floor_char_boundary(text, offset.min(text.len()));
     let start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
@@ -106,15 +133,24 @@ pub fn line_bounds(text: &str, offset: usize) -> Range<usize> {
     start..end
 }
 
+/// Hàm `line_count` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `line_count` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn line_count(text: &str) -> usize {
     text.bytes().filter(|&b| b == b'\n').count() + 1
 }
 
+/// Hàm `row_at` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `row_at` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn row_at(text: &str, offset: usize) -> usize {
     let offset = floor_char_boundary(text, offset.min(text.len()));
     text[..offset].bytes().filter(|&b| b == b'\n').count()
 }
 
+/// Hàm `line_byte_range` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `line_byte_range` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn line_byte_range(text: &str, row: usize) -> Range<usize> {
     let mut start = 0;
     let mut current = 0;
@@ -147,6 +183,9 @@ pub fn rows_touched(text: &str, range: Range<usize>) -> std::ops::RangeInclusive
     first..=last
 }
 
+// Hàm `adjust_range` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `adjust_range` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn adjust_range(range: Range<usize>, edit: Range<usize>, new_len: usize) -> Option<Range<usize>> {
     let insert_only = edit.is_empty() && new_len > 0;
     if insert_only {
@@ -185,6 +224,9 @@ fn adjust_range(range: Range<usize>, edit: Range<usize>, new_len: usize) -> Opti
     if start >= end { None } else { Some(start..end) }
 }
 
+// Hàm `union_interval` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `union_interval` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn union_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
     if r.is_empty() {
         return;
@@ -204,6 +246,9 @@ fn union_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
     list.splice(from..i, std::iter::once(start..end));
 }
 
+// Hàm `subtract_interval` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `subtract_interval` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn subtract_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
     if r.is_empty() {
         return;
@@ -227,6 +272,9 @@ fn subtract_interval(list: &mut Vec<Range<usize>>, r: Range<usize>) {
     list.splice(from..i, replacements);
 }
 
+// Hàm `coalesce` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `coalesce` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn coalesce(list: &mut Vec<Range<usize>>) {
     if list.len() < 2 {
         return;
@@ -243,6 +291,9 @@ fn coalesce(list: &mut Vec<Range<usize>>) {
     list.truncate(w + 1);
 }
 
+// Hàm `adjust_list` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `adjust_list` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn adjust_list(list: &mut Vec<Range<usize>>, edit: Range<usize>, new_len: usize) {
     *list = list
         .drain(..)
@@ -251,11 +302,17 @@ fn adjust_list(list: &mut Vec<Range<usize>>, edit: Range<usize>, new_len: usize)
     coalesce(list);
 }
 
+// Hàm `caret_in` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `caret_in` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn caret_in(list: &[Range<usize>], offset: usize) -> bool {
     list.iter()
         .any(|r| !r.is_empty() && r.start <= offset && offset <= r.end)
 }
 
+// Hàm `range_fully_covered` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `range_fully_covered` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn range_fully_covered(list: &[Range<usize>], range: Range<usize>) -> bool {
     if range.is_empty() {
         return false;
@@ -276,7 +333,11 @@ fn range_fully_covered(list: &[Range<usize>], range: Range<usize>) -> bool {
     false
 }
 
+// Khối `impl` liên kết hành vi của `RteDecorations` với các trait hoặc method được khai báo bên trong.
 impl RteDecorations {
+    /// Hàm `ensure_lines` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `ensure_lines` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn ensure_lines(&mut self, text: &str) {
         let n = line_count(text);
         if self.lines.len() < n {
@@ -286,6 +347,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `adjust_edit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `adjust_edit` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn adjust_edit(&mut self, edit: Range<usize>, inserted: &str, old_text: &str) {
         let new_len = inserted.len();
         adjust_list(&mut self.bold, edit.clone(), new_len);
@@ -351,6 +415,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `apply_sticky` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `apply_sticky` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn apply_sticky(&mut self, range: Range<usize>, sticky: StickyStyle) {
         if range.is_empty() || !(sticky.bold || sticky.italic || sticky.strike) {
             return;
@@ -366,6 +433,9 @@ impl RteDecorations {
         }
     }
 
+    // Hàm `line_mut` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `line_mut` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn line_mut(&mut self, text: &str, row: usize) -> &mut BlockMark {
         self.ensure_lines(text);
         if row >= self.lines.len() {
@@ -374,6 +444,9 @@ impl RteDecorations {
         &mut self.lines[row]
     }
 
+    // Hàm `flag_mut` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `flag_mut` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn flag_mut(&mut self, command: RteCommand) -> Option<&mut Vec<Range<usize>>> {
         match command {
             RteCommand::Bold => Some(&mut self.bold),
@@ -399,6 +472,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `toggle_list` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `toggle_list` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn toggle_list(&mut self, text: &str, selection: Range<usize>, kind: ListKind) {
         self.ensure_lines(text);
         for row in rows_touched(text, selection) {
@@ -411,6 +487,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `toggle_indent` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `toggle_indent` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn toggle_indent(&mut self, text: &str, selection: Range<usize>) {
         self.ensure_lines(text);
         for row in rows_touched(text, selection) {
@@ -419,6 +498,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `clear_range` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `clear_range` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn clear_range(&mut self, range: Range<usize>) {
         if range.is_empty() {
             self.bold.clear();
@@ -436,6 +518,9 @@ impl RteDecorations {
         subtract_interval(&mut self.link, range);
     }
 
+    /// Hàm `clear_range_in` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `clear_range_in` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn clear_range_in(&mut self, text: &str, range: Range<usize>) {
         if range.is_empty() {
             self.clear_range(range);
@@ -450,6 +535,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `numbered_labels` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `numbered_labels` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn numbered_labels(&self, text: &str) -> Vec<(Range<usize>, String)> {
         let n_lines = line_count(text);
         let mut out = Vec::new();
@@ -475,10 +563,16 @@ impl RteDecorations {
         out
     }
 
+    /// Hàm `first_list_kind` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `first_list_kind` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn first_list_kind(&self) -> ListKind {
         self.lines.first().map(|b| b.list).unwrap_or(ListKind::None)
     }
 
+    /// Hàm `bullet_ranges` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `bullet_ranges` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn bullet_ranges(&self, text: &str) -> Vec<Range<usize>> {
         self.lines
             .iter()
@@ -488,6 +582,9 @@ impl RteDecorations {
             .collect()
     }
 
+    /// Hàm `inline_active` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `inline_active` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn inline_active(&self, range: Range<usize>, sticky: StickyStyle) -> StickyStyle {
         if range.is_empty() {
             let offset = range.start;
@@ -504,6 +601,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `link_active` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `link_active` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn link_active(&self, range: Range<usize>) -> bool {
         if range.is_empty() {
             caret_in(&self.link, range.start)
@@ -512,6 +612,9 @@ impl RteDecorations {
         }
     }
 
+    /// Hàm `block_active` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `block_active` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn block_active(&self, text: &str, selection: Range<usize>) -> BlockMark {
         let mut list: Option<ListKind> = None;
         let mut indent: Option<bool> = None;
@@ -537,14 +640,21 @@ impl RteDecorations {
     }
 }
 
+// Hàm `bytecount_nl` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bytecount_nl` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bytecount_nl(s: &str) -> usize {
     s.bytes().filter(|&b| b == b'\n').count()
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // Hàm `row_at_and_rows_touched_after_vietnamese_three_byte_char` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `row_at_and_rows_touched_after_vietnamese_three_byte_char` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn row_at_and_rows_touched_after_vietnamese_three_byte_char() {
         let text = "ễ";
@@ -566,6 +676,9 @@ mod tests {
         assert_eq!(block.list, ListKind::Bullet);
     }
 
+    // Hàm `line_bounds_floors_offset_inside_multibyte_char` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `line_bounds_floors_offset_inside_multibyte_char` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn line_bounds_floors_offset_inside_multibyte_char() {
         let text = "xễy";
@@ -574,6 +687,9 @@ mod tests {
         assert_eq!(line_bounds(text, 3), 0..5);
     }
 
+    // Hàm `insert_and_clamp_count_unicode_scalars_not_bytes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `insert_and_clamp_count_unicode_scalars_not_bytes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn insert_and_clamp_count_unicode_scalars_not_bytes() {
         let text = "ễễ";
@@ -590,6 +706,9 @@ mod tests {
         assert_eq!(clamp_chars(&many, Some(3)), "ễễễ");
     }
 
+    // Hàm `inline_union_subtract_uses_char_boundary_ranges_for_vietnamese` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `inline_union_subtract_uses_char_boundary_ranges_for_vietnamese` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn inline_union_subtract_uses_char_boundary_ranges_for_vietnamese() {
         let text = "ễễễ";
@@ -603,6 +722,9 @@ mod tests {
         assert_eq!(char_len(text), 3);
     }
 
+    // Hàm `clamp_unlimited_keeps_all` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `clamp_unlimited_keeps_all` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn clamp_unlimited_keeps_all() {
         let long = "a".repeat(1500);
@@ -616,6 +738,9 @@ mod tests {
         );
     }
 
+    // Hàm `clamp_refuses_chars_past_max` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `clamp_refuses_chars_past_max` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn clamp_refuses_chars_past_max() {
         let full: String = "a".repeat(1000);
@@ -628,6 +753,9 @@ mod tests {
         );
     }
 
+    // Hàm `insert_accepts_up_to_remaining` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `insert_accepts_up_to_remaining` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn insert_accepts_up_to_remaining() {
         let note: String = "b".repeat(998);
@@ -637,6 +765,9 @@ mod tests {
         assert!(!out.ends_with("xyz"));
     }
 
+    // Hàm `prefix_decorations_do_not_add_characters` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `prefix_decorations_do_not_add_characters` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn prefix_decorations_do_not_add_characters() {
         let text = "ab";
@@ -646,6 +777,9 @@ mod tests {
         assert_eq!(d.bullet_ranges(text), vec![0..2]);
     }
 
+    // Hàm `numbered_labels_restart_after_gap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `numbered_labels_restart_after_gap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn numbered_labels_restart_after_gap() {
         let text = "a\nb\nc";
@@ -663,6 +797,9 @@ mod tests {
         );
     }
 
+    // Hàm `inline_toggle_and_clear` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `inline_toggle_and_clear` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn inline_toggle_and_clear() {
         let mut d = RteDecorations::default();
@@ -676,6 +813,9 @@ mod tests {
         assert!(d.italic.is_empty() && d.link.is_empty());
     }
 
+    // Hàm `link_empty_selection_is_noop` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `link_empty_selection_is_noop` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn link_empty_selection_is_noop() {
         let mut d = RteDecorations::default();
@@ -683,6 +823,9 @@ mod tests {
         assert!(d.link.is_empty());
     }
 
+    // Hàm `sticky_applies_to_inserted_range` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `sticky_applies_to_inserted_range` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn sticky_applies_to_inserted_range() {
         let mut d = RteDecorations::default();
@@ -699,6 +842,9 @@ mod tests {
         assert!(d.italic.is_empty());
     }
 
+    // Hàm `indent_toggles_without_tab_characters` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `indent_toggles_without_tab_characters` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn indent_toggles_without_tab_characters() {
         let text = "item";
@@ -708,6 +854,9 @@ mod tests {
         assert_eq!(text, "item");
     }
 
+    // Hàm `inline_active_uses_sticky_or_marks` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `inline_active_uses_sticky_or_marks` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn inline_active_uses_sticky_or_marks() {
         let mut d = RteDecorations::default();
@@ -726,6 +875,9 @@ mod tests {
         assert!(!d.link_active(8..8));
     }
 
+    // Hàm `block_active_reads_line_marks` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `block_active_reads_line_marks` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn block_active_reads_line_marks() {
         let text = "ab\ncd";
@@ -737,6 +889,9 @@ mod tests {
         assert_eq!(second.list, ListKind::None);
     }
 
+    // Hàm `bold_and_list_together_without_heading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `bold_and_list_together_without_heading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn bold_and_list_together_without_heading() {
         let text = "hello";
@@ -747,6 +902,9 @@ mod tests {
         assert_eq!(d.lines[0].list, ListKind::Bullet);
     }
 
+    // Hàm `bullet_and_numbered_remain_exclusive` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `bullet_and_numbered_remain_exclusive` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn bullet_and_numbered_remain_exclusive() {
         let text = "hello";
@@ -757,6 +915,9 @@ mod tests {
         assert_eq!(d.bullet_ranges(text).len(), 0);
     }
 
+    // Hàm `mid_line_split_copies_list_and_indent` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `mid_line_split_copies_list_and_indent` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn mid_line_split_copies_list_and_indent() {
         let text = "hello";
@@ -770,6 +931,9 @@ mod tests {
         assert!(d.lines[0].indent && d.lines[1].indent);
     }
 
+    // Hàm `empty_lines_are_first_class_slots` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `empty_lines_are_first_class_slots` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn empty_lines_are_first_class_slots() {
         let text = "a\n\nb";
@@ -782,6 +946,9 @@ mod tests {
         assert_eq!(d.bullet_ranges(text), vec![2..2]);
     }
 
+    // Hàm `union_overlapping_same_flag_is_one_interval` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `union_overlapping_same_flag_is_one_interval` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn union_overlapping_same_flag_is_one_interval() {
         let mut d = RteDecorations::default();
@@ -790,6 +957,9 @@ mod tests {
         assert_eq!(d.bold, vec![0..6]);
     }
 
+    // Hàm `union_abutting_merges` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `union_abutting_merges` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn union_abutting_merges() {
         let mut d = RteDecorations::default();
@@ -798,6 +968,9 @@ mod tests {
         assert_eq!(d.bold, vec![0..4]);
     }
 
+    // Hàm `subtract_hole_from_uniform_run` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `subtract_hole_from_uniform_run` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn subtract_hole_from_uniform_run() {
         let mut d = RteDecorations::default();
@@ -806,6 +979,9 @@ mod tests {
         assert_eq!(d.bold, vec![0..1, 2..4]);
     }
 
+    // Hàm `mixed_selection_toolbar_off_unions_gaps` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `mixed_selection_toolbar_off_unions_gaps` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn mixed_selection_toolbar_off_unions_gaps() {
         let mut d = RteDecorations::default();
@@ -815,6 +991,9 @@ mod tests {
         assert_eq!(d.bold, vec![0..6]);
     }
 
+    // Hàm `mixed_selection_is_not_uniform` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `mixed_selection_is_not_uniform` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn mixed_selection_is_not_uniform() {
         let mut d = RteDecorations::default();
@@ -823,6 +1002,9 @@ mod tests {
         assert!(!d.inline_active(0..6, StickyStyle::default()).bold);
     }
 
+    // Hàm `insert_at_run_end_grows_the_run` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `insert_at_run_end_grows_the_run` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn insert_at_run_end_grows_the_run() {
         let mut d = RteDecorations::default();
@@ -831,6 +1013,9 @@ mod tests {
         assert_eq!(d.bold, vec![0..6]);
     }
 
+    // Hàm `different_flags_may_overlap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `different_flags_may_overlap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn different_flags_may_overlap() {
         let mut d = RteDecorations::default();

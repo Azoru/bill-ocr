@@ -1,3 +1,6 @@
+//! Điểm vào của binary ứng dụng; khởi tạo logging rồi chuyển quyền cho app shell. Crate liên quan: `experiments`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use gpui_kit::Styled as _;
 use gpui_kit::TaskExt as _;
 use gpui_kit::base::TestSupportExt as _;
@@ -10,13 +13,23 @@ use gpui_kit::{
     ParentElement as _, Render, SharedString, Window, WindowOptions, div, init, open_window,
 };
 
+// Hằng `SLIDES` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `SLIDES` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const SLIDES: [&str; 3] = ["Báo cáo tháng", "Hóa đơn đầu vào", "Tổng hợp chi phí"];
 
+/// Kiểu `CarouselExperiment` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `CarouselExperiment` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub struct CarouselExperiment {
     carousel: Entity<CarouselState>,
 }
 
+// Khối `impl` liên kết hành vi của `CarouselExperiment` với các trait hoặc method được khai báo bên trong.
 impl CarouselExperiment {
+    // Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn new(cx: &mut Context<Self>) -> Self {
         Self {
             carousel: cx.new(|_| CarouselState::new(SLIDES.len())),
@@ -24,7 +37,11 @@ impl CarouselExperiment {
     }
 }
 
+// Khối `impl` liên kết hành vi của `CarouselExperiment` với các trait hoặc method được khai báo bên trong.
 impl Render for CarouselExperiment {
+    // Hàm `render` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `render` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let carousel = &self.carousel;
 
@@ -118,10 +135,16 @@ impl Render for CarouselExperiment {
     }
 }
 
+// Hàm `window_options` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `window_options` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn window_options() -> WindowOptions {
     WindowOptions::default()
 }
 
+// Hàm `open_experiment` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `open_experiment` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn open_experiment(cx: &mut App) {
     open_window(window_options(), cx, |_, cx| {
         cx.new(CarouselExperiment::new)
@@ -129,6 +152,9 @@ fn open_experiment(cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
+// Hàm `main` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `main` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn main() {
     gpui_kit::application().run(|cx| {
         init(cx);
@@ -136,12 +162,16 @@ fn main() {
     });
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
     use gpui_kit::TestAppContext;
     use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 
+    // Hàm `open_test_experiment` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `open_test_experiment` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn open_test_experiment(
         cx: &mut TestAppContext,
     ) -> (
@@ -156,6 +186,9 @@ mod tests {
         (handle, view)
     }
 
+    // Hàm `production_carousel_exposes_centered_content_and_symmetric_slots` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `production_carousel_exposes_centered_content_and_symmetric_slots` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn production_carousel_exposes_centered_content_and_symmetric_slots(cx: &mut TestAppContext) {
         let (handle, _) = open_test_experiment(cx);
@@ -180,6 +213,9 @@ mod tests {
         .unwrap();
     }
 
+    // Hàm `production_carousel_buttons_are_observable_and_next_changes_state` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `production_carousel_buttons_are_observable_and_next_changes_state` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn production_carousel_buttons_are_observable_and_next_changes_state(cx: &mut TestAppContext) {
         let (handle, view) = open_test_experiment(cx);

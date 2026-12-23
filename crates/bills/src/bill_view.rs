@@ -1,3 +1,6 @@
+//! View chính của một bill, gồm ảnh, preview OCR, note và trạng thái xử lý. Crate liên quan: `bills`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::path::PathBuf;
 
 use app_assets::IconName;
@@ -26,8 +29,12 @@ pub enum BillViewEvent {
     ImageRejected { path: String },
 }
 
+// Khối `impl` liên kết hành vi của `EventEmitter` với các trait hoặc method được khai báo bên trong.
 impl EventEmitter<BillViewEvent> for BillView {}
 
+/// Kiểu `BillView` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `BillView` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub struct BillView {
     workspace: BillWorkspace,
     store: Option<WorkspaceStore>,
@@ -38,7 +45,11 @@ pub struct BillView {
     attachment_scroll: ScrollHandle,
 }
 
+// Khối `impl` liên kết hành vi của `BillView` với các trait hoặc method được khai báo bên trong.
 impl BillView {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let store = if cfg!(test) {
             None
@@ -73,23 +84,38 @@ impl BillView {
         }
     }
 
+    /// Hàm `workspace` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `workspace` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn workspace(&self) -> &BillWorkspace {
         &self.workspace
     }
 
+    /// Hàm `workspace_mut` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `workspace_mut` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn workspace_mut(&mut self) -> &mut BillWorkspace {
         &mut self.workspace
     }
 
+    /// Hàm `selected_bill_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `selected_bill_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn selected_bill_id(&self) -> Option<BillId> {
         self.workspace.current_session().selected_bill_id()
     }
 
+    /// Hàm `selected_bill` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `selected_bill` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn selected_bill(&self) -> Option<&Bill> {
         let id = self.selected_bill_id()?;
         self.workspace.current_session().bill(id)
     }
 
+    /// Hàm `selected_ocr_view_state` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `selected_ocr_view_state` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn selected_ocr_view_state(&self) -> Option<(usize, bool, Option<String>)> {
         let bill = self.selected_bill()?;
         Some((
@@ -99,24 +125,39 @@ impl BillView {
         ))
     }
 
+    /// Hàm `note_editor` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `note_editor` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn note_editor(&self, cx: &App) -> Entity<EditorState> {
         self.note.read(cx).editor().clone()
     }
 
+    /// Hàm `sticky` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `sticky` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn sticky(&self, cx: &App) -> StickyStyle {
         self.note.read(cx).sticky()
     }
 
+    /// Hàm `pull_editor_for_test` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `pull_editor_for_test` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn pull_editor_for_test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.note
             .update(cx, |rte, cx| rte.pull_for_test(window, cx));
         self.flush_note_to_bill(cx);
     }
 
+    /// Hàm `select_bill_for_test` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `select_bill_for_test` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn select_bill_for_test(&mut self, id: BillId, cx: &mut Context<Self>) {
         self.select_bill(id, cx);
     }
 
+    /// Hàm `open_paths` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `open_paths` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn open_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>, cx: &mut Context<Self>) {
         self.flush_note_to_bill(cx);
         let mut added = 0;
@@ -164,6 +205,9 @@ impl BillView {
         }
     }
 
+    // Hàm `start_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `start_mock_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn start_mock_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
         let delay = ocr::random_grammar_check_delay();
         cx.spawn(async move |this, cx| {
@@ -210,6 +254,9 @@ impl BillView {
         .detach();
     }
 
+    // Hàm `start_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `start_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn start_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
         let delay = ocr::random_grammar_check_delay();
         cx.spawn(async move |this, cx| {
@@ -259,6 +306,9 @@ impl BillView {
             .detach();
     }
 
+    /// Hàm `complete_selected_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `complete_selected_mock_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn complete_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.selected_bill_id() else {
             return false;
@@ -285,6 +335,9 @@ impl BillView {
         ok
     }
 
+    /// Hàm `fail_selected_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `fail_selected_mock_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn fail_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.selected_bill_id() else {
             return false;
@@ -304,6 +357,9 @@ impl BillView {
         ok
     }
 
+    /// Hàm `prompt_open_images` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `prompt_open_images` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn prompt_open_images(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -332,6 +388,9 @@ impl BillView {
         .detach();
     }
 
+    // Hàm `persist` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `persist` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn persist(&self) {
         if let Some(store) = &self.store
             && let Err(error) = store.save(&self.workspace)
@@ -340,6 +399,9 @@ impl BillView {
         }
     }
 
+    // Hàm `select_bill` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `select_bill` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn select_bill(&mut self, id: BillId, cx: &mut Context<Self>) {
         if self.workspace.current_session().bill(id).is_none() {
             return;
@@ -353,6 +415,9 @@ impl BillView {
         cx.notify();
     }
 
+    // Hàm `ensure_selected_bill` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `ensure_selected_bill` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn ensure_selected_bill(&mut self) -> Option<BillId> {
         let session = self.workspace.current_session();
         if let Some(id) = session.selected_bill_id() {
@@ -388,6 +453,9 @@ impl BillView {
         fallback
     }
 
+    // Hàm `flush_note_to_bill` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `flush_note_to_bill` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn flush_note_to_bill(&mut self, cx: &mut App) {
         let Some(id) = self.selected_bill_id() else {
             return;
@@ -402,6 +470,9 @@ impl BillView {
         self.persist();
     }
 
+    // Hàm `remove_bill` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `remove_bill` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn remove_bill(&mut self, bill_id: BillId, cx: &mut Context<Self>) {
         let selected = self.selected_bill_id() == Some(bill_id);
         let path = self
@@ -429,6 +500,9 @@ impl BillView {
         cx.notify();
     }
 
+    /// Hàm `insert_note_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `insert_note_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn insert_note_text(&mut self, chunk: &str, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.ensure_selected_bill() else {
             return false;
@@ -450,6 +524,9 @@ impl BillView {
         ok
     }
 
+    /// Hàm `apply_note_command` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `apply_note_command` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn apply_note_command(
         &mut self,
         command: NoteCommand,
@@ -465,6 +542,9 @@ impl BillView {
         cx.notify();
     }
 
+    /// Hàm `set_note_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_note_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_note_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         let Some(id) = self.ensure_selected_bill() else {
             return;
@@ -478,6 +558,9 @@ impl BillView {
         cx.notify();
     }
 
+    // Hàm `load_note_into_rte` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `load_note_into_rte` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn load_note_into_rte(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.selected_bill().map(|b| b.id().raw()).unwrap_or(0);
         let (text, decorations) = self
@@ -490,11 +573,17 @@ impl BillView {
         });
     }
 
+    /// Hàm `load_selected_into_editor` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `load_selected_into_editor` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn load_selected_into_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.load_note_into_rte(window, cx);
     }
 }
 
+// Hàm `managed_or_relative_path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `managed_or_relative_path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn managed_or_relative_path(path: &str) -> PathBuf {
     if let Ok(store) = AttachmentStore::default_store() {
         let managed = store.stored_path(path);
@@ -505,6 +594,9 @@ fn managed_or_relative_path(path: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
+// Hàm `bill_image` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `bill_image` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn bill_image(id: u64, path: &str) -> impl IntoElement {
     div().id(("ocr-image", id)).test_support().flex_1().child(
         img(managed_or_relative_path(path))
@@ -514,7 +606,11 @@ fn bill_image(id: u64, path: &str) -> impl IntoElement {
     )
 }
 
+// Khối `impl` liên kết hành vi của `BillView` với các trait hoặc method được khai báo bên trong.
 impl Render for BillView {
+    // Hàm `render` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `render` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.note_reload {
             self.note_reload = false;

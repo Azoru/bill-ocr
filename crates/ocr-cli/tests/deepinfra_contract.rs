@@ -1,3 +1,6 @@
+//! Các kiểm thử hợp đồng cho module tương ứng; kiểm tra đầu ra quan sát được thay vì triển khai nội bộ. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::path::Path;
 
 use ocr_cli::deepinfra::{
@@ -7,12 +10,18 @@ use ocr_cli::deepinfra::{
     parse_and_finalize_document, structured_output_schema,
 };
 
+// Hàm `deepinfra_defaults_use_openai_compatible_endpoint_and_qwen_vl_model` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_defaults_use_openai_compatible_endpoint_and_qwen_vl_model` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_defaults_use_openai_compatible_endpoint_and_qwen_vl_model() {
     assert_eq!(DEEPINFRA_BASE_URL, "https://api.deepinfra.com/v1/openai");
     assert_eq!(DEFAULT_DEEPINFRA_MODEL, "Qwen/Qwen3-VL-30B-A3B-Instruct");
 }
 
+// Hàm `image_mime_type_accepts_supported_invoice_formats` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `image_mime_type_accepts_supported_invoice_formats` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn image_mime_type_accepts_supported_invoice_formats() {
     assert_eq!(image_mime_type(Path::new("receipt.png")), Some("image/png"));
@@ -27,6 +36,9 @@ fn image_mime_type_accepts_supported_invoice_formats() {
     assert_eq!(image_mime_type(Path::new("receipt.pdf")), None);
 }
 
+// Hàm `image_data_url_contains_mime_and_base64_payload` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `image_data_url_contains_mime_and_base64_payload` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn image_data_url_contains_mime_and_base64_payload() {
     let data_url = build_image_data_url("image/png", &[0, 1, 2, 255]);
@@ -34,6 +46,9 @@ fn image_data_url_contains_mime_and_base64_payload() {
     assert_eq!(data_url, "data:image/png;base64,AAEC/w==");
 }
 
+// Hàm `deepinfra_configuration_requires_non_empty_api_key_and_model` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_configuration_requires_non_empty_api_key_and_model` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_configuration_requires_non_empty_api_key_and_model() {
     assert!(matches!(
@@ -50,6 +65,9 @@ fn deepinfra_configuration_requires_non_empty_api_key_and_model() {
     assert_eq!(config.model(), DEFAULT_DEEPINFRA_MODEL);
 }
 
+// Hàm `deepinfra_defaults_to_deterministic_temperature_without_streaming` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_defaults_to_deterministic_temperature_without_streaming` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_defaults_to_deterministic_temperature_without_streaming() {
     let config = DeepInfraConfig::new("secret", DEFAULT_DEEPINFRA_MODEL)
@@ -60,6 +78,9 @@ fn deepinfra_defaults_to_deterministic_temperature_without_streaming() {
     assert!(!config.streaming());
 }
 
+// Hàm `deepinfra_accepts_temperature_boundaries_and_rejects_out_of_range_values` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_accepts_temperature_boundaries_and_rejects_out_of_range_values` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_accepts_temperature_boundaries_and_rejects_out_of_range_values() {
     assert!(
@@ -78,6 +99,9 @@ fn deepinfra_accepts_temperature_boundaries_and_rejects_out_of_range_values() {
     );
 }
 
+// Hàm `streamed_text_chunks_are_joined_in_arrival_order` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `streamed_text_chunks_are_joined_in_arrival_order` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn streamed_text_chunks_are_joined_in_arrival_order() {
     let chunks = [Some("{\"text\":"), Some("\"Hóa đơn\"}"), None];
@@ -88,6 +112,9 @@ fn streamed_text_chunks_are_joined_in_arrival_order() {
     );
 }
 
+// Hàm `deepinfra_prompts_are_fixed_internal_vietnamese_ocr_instructions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_prompts_are_fixed_internal_vietnamese_ocr_instructions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_prompts_are_fixed_internal_vietnamese_ocr_instructions() {
     assert!(DEFAULT_DEEPINFRA_SYSTEM_PROMPT.contains("Bối cảnh:"));
@@ -118,6 +145,9 @@ fn deepinfra_prompts_are_fixed_internal_vietnamese_ocr_instructions() {
     }
 }
 
+// Hàm `deepinfra_prompts_include_few_shot_table_extraction_example` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_prompts_include_few_shot_table_extraction_example` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_prompts_include_few_shot_table_extraction_example() {
     for example_fragment in [
@@ -139,6 +169,9 @@ fn deepinfra_prompts_include_few_shot_table_extraction_example() {
     }
 }
 
+// Hàm `structured_schema_uses_compact_value_confidence_bbox_wrappers` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_schema_uses_compact_value_confidence_bbox_wrappers` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_schema_uses_compact_value_confidence_bbox_wrappers() {
     let schema = structured_output_schema();
@@ -166,6 +199,9 @@ fn structured_schema_uses_compact_value_confidence_bbox_wrappers() {
     }
 }
 
+// Hàm `structured_schema_describes_document_pages_tables_and_footer` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_schema_describes_document_pages_tables_and_footer` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_schema_describes_document_pages_tables_and_footer() {
     let schema = structured_output_schema();
@@ -233,6 +269,9 @@ fn structured_schema_describes_document_pages_tables_and_footer() {
     );
 }
 
+// Hàm `structured_document_fixture` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_fixture` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn structured_document_fixture() -> serde_json::Value {
     serde_json::json!({
         "document_metadata": {
@@ -288,6 +327,9 @@ fn structured_document_fixture() -> serde_json::Value {
     })
 }
 
+// Hàm `structured_document_preserves_table_order_rows_cells_and_footer_values` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_preserves_table_order_rows_cells_and_footer_values` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_preserves_table_order_rows_cells_and_footer_values() {
     let document = structured_document_fixture();
@@ -312,6 +354,9 @@ fn structured_document_preserves_table_order_rows_cells_and_footer_values() {
     );
 }
 
+// Hàm `structured_document_rejects_invalid_row_count_and_cell_index` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_invalid_row_count_and_cell_index` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_invalid_row_count_and_cell_index() {
     let mut document = structured_document_fixture();
@@ -323,6 +368,9 @@ fn structured_document_rejects_invalid_row_count_and_cell_index() {
     assert!(parse_and_finalize_document(document).is_err());
 }
 
+// Hàm `structured_document_rejects_invalid_bbox_and_missing_empty_cell` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_invalid_bbox_and_missing_empty_cell` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_invalid_bbox_and_missing_empty_cell() {
     let mut document = structured_document_fixture();
@@ -337,6 +385,9 @@ fn structured_document_rejects_invalid_bbox_and_missing_empty_cell() {
     assert!(parse_and_finalize_document(document).is_err());
 }
 
+// Hàm `structured_document_preserves_national_motto_and_its_bbox` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_preserves_national_motto_and_its_bbox` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_preserves_national_motto_and_its_bbox() {
     let document = structured_document_fixture();
@@ -348,6 +399,9 @@ fn structured_document_preserves_national_motto_and_its_bbox() {
     assert_eq!(expected["bbox"], serde_json::json!([100, 20, 320, 38]));
 }
 
+// Hàm `structured_document_accepts_absent_national_header_and_motto_as_false_and_null` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_accepts_absent_national_header_and_motto_as_false_and_null` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_accepts_absent_national_header_and_motto_as_false_and_null() {
     let mut document = structured_document_fixture();
@@ -362,6 +416,9 @@ fn structured_document_accepts_absent_national_header_and_motto_as_false_and_nul
     );
 }
 
+// Hàm `structured_document_rejects_inconsistent_national_presence_flags` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_inconsistent_national_presence_flags` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_inconsistent_national_presence_flags() {
     for (field, flag) in [
@@ -381,6 +438,9 @@ fn structured_document_rejects_inconsistent_national_presence_flags() {
     }
 }
 
+// Hàm `structured_document_rejects_empty_value_for_present_national_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_empty_value_for_present_national_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_empty_value_for_present_national_text() {
     let mut document = structured_document_fixture();
@@ -389,6 +449,9 @@ fn structured_document_rejects_empty_value_for_present_national_text() {
     assert!(error.to_string().contains("national_motto"), "{error}");
 }
 
+// Hàm `structured_document_preserves_multiple_pages_and_tables_in_order` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_preserves_multiple_pages_and_tables_in_order` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_preserves_multiple_pages_and_tables_in_order() {
     let mut document = structured_document_fixture();
@@ -420,6 +483,9 @@ fn structured_document_preserves_multiple_pages_and_tables_in_order() {
     );
 }
 
+// Hàm `structured_document_omits_an_entirely_empty_row` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_omits_an_entirely_empty_row` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_omits_an_entirely_empty_row() {
     let mut document = structured_document_fixture();
@@ -433,6 +499,9 @@ fn structured_document_omits_an_entirely_empty_row() {
     assert_eq!(result["tables"][0]["rows"][1]["row_index"], 1);
 }
 
+// Hàm `structured_document_accepts_sparse_rows_and_unreadable_content` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_accepts_sparse_rows_and_unreadable_content` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_accepts_sparse_rows_and_unreadable_content() {
     let mut document = structured_document_fixture();
@@ -447,6 +516,9 @@ fn structured_document_accepts_sparse_rows_and_unreadable_content() {
     assert!(parse_and_finalize_document(document).is_ok());
 }
 
+// Hàm `structured_document_rejects_unreadable_content_with_high_confidence` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_unreadable_content_with_high_confidence` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_unreadable_content_with_high_confidence() {
     let mut document = structured_document_fixture();
@@ -459,6 +531,9 @@ fn structured_document_rejects_unreadable_content_with_high_confidence() {
     assert!(parse_and_finalize_document(document).is_err());
 }
 
+// Hàm `structured_document_rejects_duplicate_or_out_of_range_sparse_row_indices` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_duplicate_or_out_of_range_sparse_row_indices` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_duplicate_or_out_of_range_sparse_row_indices() {
     for row_index in [0, 4] {
@@ -469,6 +544,9 @@ fn structured_document_rejects_duplicate_or_out_of_range_sparse_row_indices() {
     }
 }
 
+// Hàm `structured_document_rejects_missing_required_metadata_and_cell_fields` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_missing_required_metadata_and_cell_fields` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_missing_required_metadata_and_cell_fields() {
     for (pointer, field) in [
@@ -491,6 +569,9 @@ fn structured_document_rejects_missing_required_metadata_and_cell_fields() {
     }
 }
 
+// Hàm `structured_document_rejects_inverted_or_negative_bounding_boxes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_inverted_or_negative_bounding_boxes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_inverted_or_negative_bounding_boxes() {
     for bbox in [
@@ -505,6 +586,9 @@ fn structured_document_rejects_inverted_or_negative_bounding_boxes() {
     }
 }
 
+// Hàm `structured_document_rejects_invalid_page_references_and_indices` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_invalid_page_references_and_indices` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_invalid_page_references_and_indices() {
     for pointer in [
@@ -522,6 +606,9 @@ fn structured_document_rejects_invalid_page_references_and_indices() {
     }
 }
 
+// Hàm `structured_document_rejects_invalid_confidence_in_metadata_cells_and_footer` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_invalid_confidence_in_metadata_cells_and_footer` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_invalid_confidence_in_metadata_cells_and_footer() {
     for pointer in [
@@ -540,6 +627,9 @@ fn structured_document_rejects_invalid_confidence_in_metadata_cells_and_footer()
     }
 }
 
+// Hàm `structured_document_rejects_merge_overlap_and_out_of_bounds_spans` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_merge_overlap_and_out_of_bounds_spans` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_merge_overlap_and_out_of_bounds_spans() {
     let mut document = structured_document_fixture();
@@ -566,6 +656,9 @@ fn structured_document_rejects_merge_overlap_and_out_of_bounds_spans() {
     }
 }
 
+// Hàm `structured_document_rejects_a_table_without_columns` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `structured_document_rejects_a_table_without_columns` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn structured_document_rejects_a_table_without_columns() {
     let mut document = structured_document_fixture();
@@ -577,6 +670,9 @@ fn structured_document_rejects_a_table_without_columns() {
     assert!(error.to_string().contains("columns"), "{error}");
 }
 
+// Hàm `deepinfra_report_serializes_backend_model_text_and_timing` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `deepinfra_report_serializes_backend_model_text_and_timing` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn deepinfra_report_serializes_backend_model_text_and_timing() {
     let report = DeepInfraReport {

@@ -1,3 +1,6 @@
+//! Kiểm thử interaction GPUI của rich-text editor và trạng thái toolbar. Crate liên quan: `components`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use gpui_kit::base::Root;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{
@@ -7,6 +10,9 @@ use gpui_kit::{
 use crate::rte_model::{ListKind, RteDecorations, char_len};
 use crate::rte_view::{FONT_SIZES, RichTextEditor};
 
+// Hàm `open_rte` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `open_rte` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn open_rte(
     cx: &mut TestAppContext,
     configure: impl FnOnce(&mut RichTextEditor, &mut gpui_kit::Context<RichTextEditor>) + 'static,
@@ -40,6 +46,9 @@ fn open_rte(
     (handle, view)
 }
 
+// Hàm `rte_toolbar_accessible_and_applies_decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_toolbar_accessible_and_applies_decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_toolbar_accessible_and_applies_decorations(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -81,6 +90,9 @@ fn rte_toolbar_accessible_and_applies_decorations(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_accepts_keyboard_text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_accepts_keyboard_text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_accepts_keyboard_text(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -102,6 +114,9 @@ fn rte_accepts_keyboard_text(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_sticky_bold_applies_to_next_chars` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_sticky_bold_applies_to_next_chars` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_sticky_bold_applies_to_next_chars(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -127,6 +142,9 @@ fn rte_sticky_bold_applies_to_next_chars(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_heading_and_numbered_list` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_heading_and_numbered_list` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[cfg(any())]
 #[gpui_kit::test]
 fn rte_heading_and_numbered_list(cx: &mut TestAppContext) {
@@ -177,6 +195,9 @@ fn rte_heading_and_numbered_list(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_indent_clear_and_link_empty_noop` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_indent_clear_and_link_empty_noop` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_indent_clear_and_link_empty_noop(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -208,6 +229,9 @@ fn rte_indent_clear_and_link_empty_noop(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_cap_disabled_allows_over_1000` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_cap_disabled_allows_over_1000` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_cap_disabled_allows_over_1000(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -234,6 +258,9 @@ fn rte_cap_disabled_allows_over_1000(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_cap_enabled_clamps` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_cap_enabled_clamps` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_cap_enabled_clamps(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -264,10 +291,16 @@ fn rte_cap_enabled_clamps(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `selected_or_checked` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `selected_or_checked` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn selected_or_checked(snapshot: &ElementSnapshot) -> bool {
     snapshot.selected() == Some(true) || snapshot.checked() == Some(true)
 }
 
+// Hàm `rte_toolbar_bold_selected_after_empty_toggle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_toolbar_bold_selected_after_empty_toggle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_toolbar_bold_selected_after_empty_toggle(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -294,6 +327,9 @@ fn rte_toolbar_bold_selected_after_empty_toggle(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_toolbar_ul_selected_on_bullet_line` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_toolbar_ul_selected_on_bullet_line` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_toolbar_ul_selected_on_bullet_line(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -318,6 +354,9 @@ fn rte_toolbar_ul_selected_on_bullet_line(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_toolbar_link_disabled_empty_and_selected_after_apply` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_toolbar_link_disabled_empty_and_selected_after_apply` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn rte_toolbar_link_disabled_empty_and_selected_after_apply(cx: &mut TestAppContext) {
     let (handle, view) = open_rte(cx, |rte, cx| {
@@ -355,6 +394,9 @@ fn rte_toolbar_link_disabled_empty_and_selected_after_apply(cx: &mut TestAppCont
     .unwrap();
 }
 
+// Hàm `font_size_menu_uses_exact_allowed_values` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `font_size_menu_uses_exact_allowed_values` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn font_size_menu_uses_exact_allowed_values() {
     assert_eq!(
@@ -363,6 +405,9 @@ fn font_size_menu_uses_exact_allowed_values() {
     );
 }
 
+// Hàm `rte_toolbar_heading_label_and_selected` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_toolbar_heading_label_and_selected` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[cfg(any())]
 #[gpui_kit::test]
 fn rte_toolbar_heading_label_and_selected(cx: &mut TestAppContext) {
@@ -408,6 +453,9 @@ fn rte_toolbar_heading_label_and_selected(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_heading_then_sticky_bold_clears_heading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_heading_then_sticky_bold_clears_heading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[cfg(any())]
 #[gpui_kit::test]
 fn rte_heading_then_sticky_bold_clears_heading(cx: &mut TestAppContext) {
@@ -453,6 +501,9 @@ fn rte_heading_then_sticky_bold_clears_heading(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `rte_toolbar_heading_main_click_applies_h1_when_none` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rte_toolbar_heading_main_click_applies_h1_when_none` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[cfg(any())]
 #[gpui_kit::test]
 fn rte_toolbar_heading_main_click_applies_h1_when_none(cx: &mut TestAppContext) {

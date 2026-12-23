@@ -1,8 +1,14 @@
+//! Các kiểm thử hợp đồng cho module tương ứng; kiểm tra đầu ra quan sát được thay vì triển khai nội bộ. Crate liên quan: `ocr`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{sync::Arc, time::Duration};
 
 use ocr::{DeepInfraError, OcrDocument, OcrQueue, OcrQueueError, OcrTaskHandle, QueueConfig};
 use tokio::sync::{mpsc, oneshot};
 
+// Hàm `runtime` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `runtime` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -11,6 +17,9 @@ fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
+// Hàm `document` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `document` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn document() -> OcrDocument {
     serde_json::from_value(serde_json::json!({
         "document_metadata": {
@@ -25,6 +34,9 @@ fn document() -> OcrDocument {
     .unwrap()
 }
 
+// Hàm `blocked_job` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `blocked_job` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn blocked_job(
     queue: &OcrQueue,
     name: &'static str,
@@ -41,6 +53,9 @@ fn blocked_job(
     (task, release)
 }
 
+// Hàm `next_started` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `next_started` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 async fn next_started(receiver: &mut mpsc::UnboundedReceiver<&'static str>) -> &'static str {
     tokio::time::timeout(Duration::from_secs(1), receiver.recv())
         .await
@@ -48,6 +63,9 @@ async fn next_started(receiver: &mut mpsc::UnboundedReceiver<&'static str>) -> &
         .expect("start channel must remain open")
 }
 
+// Hàm `raising_concurrency_wakes_jobs_already_waiting_on_the_same_queue` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `raising_concurrency_wakes_jobs_already_waiting_on_the_same_queue` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn raising_concurrency_wakes_jobs_already_waiting_on_the_same_queue() {
     runtime().block_on(async {
@@ -71,6 +89,9 @@ fn raising_concurrency_wakes_jobs_already_waiting_on_the_same_queue() {
     });
 }
 
+// Hàm `lowering_concurrency_preserves_running_jobs_and_blocks_new_admission` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `lowering_concurrency_preserves_running_jobs_and_blocks_new_admission` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn lowering_concurrency_preserves_running_jobs_and_blocks_new_admission() {
     runtime().block_on(async {
@@ -103,6 +124,9 @@ fn lowering_concurrency_preserves_running_jobs_and_blocks_new_admission() {
     });
 }
 
+// Hàm `rate_update_preserves_history_and_releases_waiters_only_after_window_expiry` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `rate_update_preserves_history_and_releases_waiters_only_after_window_expiry` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn rate_update_preserves_history_and_releases_waiters_only_after_window_expiry() {
     runtime().block_on(async {
@@ -149,6 +173,9 @@ fn rate_update_preserves_history_and_releases_waiters_only_after_window_expiry()
     });
 }
 
+// Hàm `increasing_rate_wakes_waiters_without_replacing_the_queue` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `increasing_rate_wakes_waiters_without_replacing_the_queue` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn increasing_rate_wakes_waiters_without_replacing_the_queue() {
     runtime().block_on(async {
@@ -188,6 +215,9 @@ fn increasing_rate_wakes_waiters_without_replacing_the_queue() {
     });
 }
 
+// Hàm `dropping_a_running_handle_releases_its_slot_for_another_job` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `dropping_a_running_handle_releases_its_slot_for_another_job` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn dropping_a_running_handle_releases_its_slot_for_another_job() {
     runtime().block_on(async {
@@ -203,6 +233,9 @@ fn dropping_a_running_handle_releases_its_slot_for_another_job() {
     });
 }
 
+// Hàm `cancellation_while_waiting_for_rate_permit_stays_responsive_after_update` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `cancellation_while_waiting_for_rate_permit_stays_responsive_after_update` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn cancellation_while_waiting_for_rate_permit_stays_responsive_after_update() {
     runtime().block_on(async {

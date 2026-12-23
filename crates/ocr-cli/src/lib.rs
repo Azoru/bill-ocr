@@ -1,9 +1,17 @@
+//! Public boundary của crate và nơi re-export các API mà crate khác được phép dùng. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 pub mod deepinfra;
+/// Module `layout` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod layout;
+/// Module `pipeline` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod pipeline;
+/// Module `postprocess` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod postprocess;
+/// Module `recognition` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod recognition;
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::pipeline::{
@@ -17,6 +25,9 @@ mod tests {
     };
     use super::recognition::{decode_ctc, preprocess_recognition};
 
+    // Hàm `dictionary_defaults_to_ppocr_file_beside_recognizer` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `dictionary_defaults_to_ppocr_file_beside_recognizer` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn dictionary_defaults_to_ppocr_file_beside_recognizer() {
         let path = resolve_dictionary_path(None, Path::new("models/rec.onnx"));
@@ -24,6 +35,9 @@ mod tests {
         assert_eq!(path, Path::new("models/ppocr_keys_v1.txt"));
     }
 
+    // Hàm `explicit_dictionary_path_is_preserved` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `explicit_dictionary_path_is_preserved` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn explicit_dictionary_path_is_preserved() {
         let path = resolve_dictionary_path(
@@ -34,6 +48,9 @@ mod tests {
         assert_eq!(path, Path::new("custom/dictionary.txt"));
     }
 
+    // Hàm `detector_resize_preserves_aspect_ratio_and_respects_max_side` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `detector_resize_preserves_aspect_ratio_and_respects_max_side` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn detector_resize_preserves_aspect_ratio_and_respects_max_side() {
         assert_eq!(resize_for_detection(2_000, 1_000, 960), (960, 480));
@@ -41,6 +58,9 @@ mod tests {
         assert_eq!(resize_for_detection(640, 480, 960), (640, 480));
     }
 
+    // Hàm `detector_component_box_uses_exclusive_right_and_bottom_edges` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `detector_component_box_uses_exclusive_right_and_bottom_edges` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn detector_component_box_uses_exclusive_right_and_bottom_edges() {
         let component = BinaryComponent {
@@ -57,6 +77,9 @@ mod tests {
         );
     }
 
+    // Hàm `detector_box_is_mapped_back_to_original_coordinates` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `detector_box_is_mapped_back_to_original_coordinates` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn detector_box_is_mapped_back_to_original_coordinates() {
         let mapped = map_box_to_original(
@@ -73,6 +96,9 @@ mod tests {
         );
     }
 
+    // Hàm `detector_box_coordinates_are_clamped_to_original_image_bounds` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `detector_box_coordinates_are_clamped_to_original_image_bounds` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn detector_box_coordinates_are_clamped_to_original_image_bounds() {
         let mapped = map_box_to_original(
@@ -99,6 +125,9 @@ mod tests {
         );
     }
 
+    // Hàm `recognition_preprocessing_produces_nchw_48_by_320_tensor` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `recognition_preprocessing_produces_nchw_48_by_320_tensor` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn recognition_preprocessing_produces_nchw_48_by_320_tensor() {
         let crop = image::RgbImage::from_pixel(16, 8, image::Rgb([255, 0, 128]));
@@ -110,6 +139,9 @@ mod tests {
         assert!((tensor[[0, 2, 0, 0]] - (128.0 / 127.5 - 1.0)).abs() < 0.01);
     }
 
+    // Hàm `ctc_decoder_collapses_repeated_tokens_and_blanks` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `ctc_decoder_collapses_repeated_tokens_and_blanks` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn ctc_decoder_collapses_repeated_tokens_and_blanks() {
         let dictionary = ["", "a", "ễ"];
@@ -127,6 +159,9 @@ mod tests {
         assert!(decoded.confidence > 0.8);
     }
 
+    // Hàm `invalid_detector_output_shape_is_rejected` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `invalid_detector_output_shape_is_rejected` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn invalid_detector_output_shape_is_rejected() {
         let output = DetectionOutput {
@@ -139,6 +174,9 @@ mod tests {
         assert!(error.to_string().contains("detector output"));
     }
 
+    // Hàm `report_serialization_contains_dimensions_regions_and_timings` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `report_serialization_contains_dimensions_regions_and_timings` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn report_serialization_contains_dimensions_regions_and_timings() {
         let report = OcrReport {
@@ -164,6 +202,9 @@ mod tests {
         assert!(json.contains("\"detection\":12.5"));
     }
 
+    // Hàm `pipeline_orders_regions_top_to_bottom_then_left_to_right` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `pipeline_orders_regions_top_to_bottom_then_left_to_right` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn pipeline_orders_regions_top_to_bottom_then_left_to_right() {
         let output = vec![

@@ -1,3 +1,6 @@
+//! Điểm vào của binary ứng dụng; khởi tạo logging rồi chuyển quyền cho app shell. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{io::Write, path::PathBuf};
 
 use clap::{Parser, ValueEnum};
@@ -8,6 +11,9 @@ use ocr_cli::pipeline::{
     DEFAULT_RECOGNITION_THRESHOLD, OcrPipeline, resolve_dictionary_path,
 };
 
+// Enum `Backend` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+// Usage: tạo một variant của `Backend` rồi dùng `match`/helper method để xử lý từng trường hợp.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Debug, Default, ValueEnum)]
 enum Backend {
     #[default]
@@ -15,6 +21,9 @@ enum Backend {
     Deepinfra,
 }
 
+// Kiểu `Args` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Args` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Parser)]
 #[command(name = "ocr-cli", about = "Run local PaddleOCR or DeepInfra OCR")]
 struct Args {
@@ -56,6 +65,9 @@ struct Args {
     stream: bool,
 }
 
+// Hàm `main` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `main` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     match args.backend {
@@ -64,6 +76,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+// Hàm `run_paddleocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `run_paddleocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn run_paddleocr(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let det_model = required_path(args.det_model, "--det-model is required for paddleocr")?;
     let rec_model = required_path(args.rec_model, "--rec-model is required for paddleocr")?;
@@ -83,6 +98,9 @@ fn run_paddleocr(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// Hàm `run_deepinfra_cli` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `run_deepinfra_cli` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn run_deepinfra_cli(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let api_key = std::env::var("DEEPINFRA_API_KEY")?;
     let config = DeepInfraConfig::new_with_options(
@@ -99,6 +117,9 @@ fn run_deepinfra_cli(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     write_deepinfra_report(&report, &mut std::io::stdout().lock())
 }
 
+// Hàm `write_deepinfra_report` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `write_deepinfra_report` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn write_deepinfra_report(
     report: &DeepInfraReport,
     output: &mut impl Write,
@@ -114,6 +135,9 @@ fn write_deepinfra_report(
     Ok(())
 }
 
+// Hàm `parse_temperature` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `parse_temperature` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn parse_temperature(value: &str) -> Result<f32, String> {
     let temperature = value
         .parse::<f32>()
@@ -125,6 +149,9 @@ fn parse_temperature(value: &str) -> Result<f32, String> {
     }
 }
 
+// Hàm `parse_attempts` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `parse_attempts` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn parse_attempts(value: &str) -> Result<usize, String> {
     let attempts = value
         .parse::<usize>()
@@ -136,6 +163,9 @@ fn parse_attempts(value: &str) -> Result<usize, String> {
     }
 }
 
+// Hàm `required_path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `required_path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn required_path(
     path: Option<PathBuf>,
     message: &str,
@@ -143,11 +173,15 @@ fn required_path(
     path.ok_or_else(|| message.to_owned().into())
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use clap::Parser;
     use ocr_cli::deepinfra::DeepInfraReport;
 
+    // Hàm `deepinfra_cli_defaults_temperature_streaming_and_retries_to_safe_values` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `deepinfra_cli_defaults_temperature_streaming_and_retries_to_safe_values` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn deepinfra_cli_defaults_temperature_streaming_and_retries_to_safe_values() {
         let args = super::Args::try_parse_from(["ocr-cli", "--image", "receipt.png"])
@@ -158,6 +192,9 @@ mod tests {
         assert_eq!(args.retries, 3);
     }
 
+    // Hàm `deepinfra_cli_accepts_temperature_and_stream_flag` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `deepinfra_cli_accepts_temperature_and_stream_flag` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn deepinfra_cli_accepts_temperature_and_stream_flag() {
         let args = super::Args::try_parse_from([
@@ -176,6 +213,9 @@ mod tests {
         assert!(args.stream);
     }
 
+    // Hàm `deepinfra_cli_accepts_retry_count_and_requires_at_least_one_attempt` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `deepinfra_cli_accepts_retry_count_and_requires_at_least_one_attempt` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn deepinfra_cli_accepts_retry_count_and_requires_at_least_one_attempt() {
         let args = super::Args::try_parse_from([
@@ -196,6 +236,9 @@ mod tests {
         );
     }
 
+    // Hàm `deepinfra_output_includes_total_time_in_terminal_and_json` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `deepinfra_output_includes_total_time_in_terminal_and_json` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn deepinfra_output_includes_total_time_in_terminal_and_json() {
         let report = DeepInfraReport {

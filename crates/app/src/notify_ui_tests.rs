@@ -1,3 +1,6 @@
+//! Module `notify_ui_tests` của crate `app`, chứa các kiểu và hàm phục vụ capability tương ứng. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use crate::notify::{
     OCR_FAIL_MESSAGE, OCR_FAIL_TITLE, OCR_SUCCESS_MESSAGE, OCR_SUCCESS_TITLE, OcrNotifyKind,
     notify_ocr_if_background, push_ocr_notification, window_is_background,
@@ -8,6 +11,9 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, init};
 
+// Hàm `open_shell` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `open_shell` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn open_shell(cx: &mut TestAppContext) -> (gpui_kit::AnyWindowHandle, Entity<AppShell>) {
     cx.update(|cx| {
         init(cx);
@@ -31,6 +37,9 @@ fn open_shell(cx: &mut TestAppContext) -> (gpui_kit::AnyWindowHandle, Entity<App
     (handle, view)
 }
 
+// Hàm `start_loading_bill` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `start_loading_bill` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn start_loading_bill(view: &Entity<AppShell>, cx: &mut TestAppContext) {
     cx.update(|cx| {
         view.update(cx, |shell, cx| {
@@ -41,6 +50,9 @@ fn start_loading_bill(view: &Entity<AppShell>, cx: &mut TestAppContext) {
     });
 }
 
+// Hàm `ocr_notify_copy_is_vietnamese` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ocr_notify_copy_is_vietnamese` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn ocr_notify_copy_is_vietnamese() {
     assert_eq!(OCR_SUCCESS_TITLE, "OCR thành công");
@@ -49,6 +61,9 @@ fn ocr_notify_copy_is_vietnamese() {
     assert_eq!(OCR_FAIL_MESSAGE, "Không nhận dạng được hóa đơn.");
 }
 
+// Hàm `background_window_shows_success_notification_on_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `background_window_shows_success_notification_on_mock_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn background_window_shows_success_notification_on_mock_ocr(cx: &mut TestAppContext) {
     let (handle, view) = open_shell(cx);
@@ -77,6 +92,9 @@ fn background_window_shows_success_notification_on_mock_ocr(cx: &mut TestAppCont
     .unwrap();
 }
 
+// Hàm `background_window_shows_fail_notification_on_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `background_window_shows_fail_notification_on_mock_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn background_window_shows_fail_notification_on_mock_ocr(cx: &mut TestAppContext) {
     let (handle, view) = open_shell(cx);
@@ -105,6 +123,9 @@ fn background_window_shows_fail_notification_on_mock_ocr(cx: &mut TestAppContext
     .unwrap();
 }
 
+// Hàm `focused_window_skips_notification_j1_blocked` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `focused_window_skips_notification_j1_blocked` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 #[ignore = "test platform may ignore window activation; requires a platform with real activation"]
 fn focused_window_skips_notification_j1_blocked(cx: &mut TestAppContext) {
@@ -124,6 +145,9 @@ fn focused_window_skips_notification_j1_blocked(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+// Hàm `root_shows_success_notification_from_helper` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `root_shows_success_notification_from_helper` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[gpui_kit::test]
 fn root_shows_success_notification_from_helper(cx: &mut TestAppContext) {
     let (handle, _) = open_shell(cx);

@@ -1,12 +1,21 @@
+//! Tiền xử lý crop, giải mã CTC và đọc dictionary cho text recognizer. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use image::{RgbImage, imageops::FilterType};
 use ndarray::Array4;
 
+/// Kiểu `DecodedText` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `DecodedText` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecodedText {
     pub text: String,
     pub confidence: f32,
 }
 
+/// Hàm `preprocess_recognition` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `preprocess_recognition` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn preprocess_recognition(crop: &RgbImage) -> Result<Array4<f32>, String> {
     if crop.width() == 0 || crop.height() == 0 {
         return Err("recognition crop is empty".into());
@@ -27,6 +36,9 @@ pub fn preprocess_recognition(crop: &RgbImage) -> Result<Array4<f32>, String> {
     Ok(tensor)
 }
 
+/// Hàm `decode_ctc` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `decode_ctc` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn decode_ctc(logits: &[Vec<f32>], dictionary: &[&str]) -> Result<DecodedText, String> {
     if dictionary.is_empty() || logits.is_empty() {
         return Err("recognition output or dictionary is empty".into());
@@ -73,6 +85,9 @@ pub fn decode_ctc(logits: &[Vec<f32>], dictionary: &[&str]) -> Result<DecodedTex
     })
 }
 
+// Hàm `softmax_probability` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `softmax_probability` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn softmax_probability(scores: &[f32], selected: usize) -> f32 {
     let maximum = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let denominator = scores
@@ -86,6 +101,9 @@ fn softmax_probability(scores: &[f32], selected: usize) -> f32 {
     }
 }
 
+/// Hàm `read_dictionary` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `read_dictionary` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn read_dictionary(path: &std::path::Path) -> Result<Vec<String>, std::io::Error> {
     std::fs::read_to_string(path).map(|text| {
         text.lines()
@@ -94,6 +112,7 @@ pub fn read_dictionary(path: &std::path::Path) -> Result<Vec<String>, std::io::E
     })
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -101,6 +120,9 @@ mod tests {
 
     use super::read_dictionary;
 
+    // Hàm `dictionary_reader_removes_crlf_line_endings_without_losing_unicode` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `dictionary_reader_removes_crlf_line_endings_without_losing_unicode` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn dictionary_reader_removes_crlf_line_endings_without_losing_unicode() {
         let path = std::env::temp_dir().join(format!(

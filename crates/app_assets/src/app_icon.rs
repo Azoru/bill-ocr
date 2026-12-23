@@ -1,3 +1,6 @@
+//! Khai báo tên icon có kiểu và cách ánh xạ mỗi tên/style sang đường dẫn SVG. Crate liên quan: `app_assets`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use gpui_kit::{SharedString, component::IconNamed};
 
 /// A Heroicons SVG style.
@@ -9,7 +12,11 @@ pub enum IconVariant {
     Micro,
 }
 
+// Khối `impl` liên kết hành vi của `IconVariant` với các trait hoặc method được khai báo bên trong.
 impl IconVariant {
+    // Hàm `directory` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `directory` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn directory(self) -> &'static str {
         match self {
             Self::Outline => "outline",
@@ -26,10 +33,14 @@ macro_rules! heroicons {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         pub enum IconName { $($name,)+ }
 
+        // Khối `impl` liên kết hành vi của `IconName` với các trait hoặc method được khai báo bên trong.
         impl IconName {
             /// Every icon in the catalog.
             pub const ALL: &'static [Self] = &[$(Self::$name,)+];
 
+            // Hàm `file_name` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `file_name` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn file_name(self) -> &'static str {
                 match self { $(Self::$name => $file,)+ }
             }
@@ -41,8 +52,17 @@ macro_rules! heroicons {
 
             /// Select the solid style.
             pub fn outline(self) -> AppIcon { self.variant(IconVariant::Outline) }
+            /// Hàm `solid` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            /// Usage: gọi `solid` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             pub fn solid(self) -> AppIcon { self.variant(IconVariant::Solid) }
+            /// Hàm `mini` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            /// Usage: gọi `mini` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             pub fn mini(self) -> AppIcon { self.variant(IconVariant::Mini) }
+            /// Hàm `micro` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            /// Usage: gọi `micro` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             pub fn micro(self) -> AppIcon { self.variant(IconVariant::Micro) }
         }
     };
@@ -374,7 +394,11 @@ pub struct AppIcon {
     variant: IconVariant,
 }
 
+// Khối `impl` liên kết hành vi của `AppIcon` với các trait hoặc method được khai báo bên trong.
 impl IconNamed for AppIcon {
+    // Hàm `path` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `path` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn path(self) -> SharedString {
         format!(
             "icons/{}/{}.svg",

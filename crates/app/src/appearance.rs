@@ -1,3 +1,6 @@
+//! Mô hình hóa theme và density, đồng thời tạo các setting field tương ứng trong Settings. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use app_assets::IconName;
 use gpui_kit::component::{
     Size, Theme, ThemeMode,
@@ -19,9 +22,16 @@ pub enum ThemePreference {
     Auto,
 }
 
+// Khối `impl` liên kết hành vi của `ThemePreference` với các trait hoặc method được khai báo bên trong.
 impl ThemePreference {
+    /// Hằng `ALL` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    /// Usage: đọc `ALL` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub const ALL: [Self; 3] = [Self::Light, Self::Dark, Self::Auto];
 
+    /// Hàm `value_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `value_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn value_key(self) -> &'static str {
         match self {
             Self::Light => "light",
@@ -30,6 +40,9 @@ impl ThemePreference {
         }
     }
 
+    /// Hàm `label_vi` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `label_vi` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn label_vi(self) -> &'static str {
         match self {
             Self::Light => "Sáng",
@@ -38,6 +51,9 @@ impl ThemePreference {
         }
     }
 
+    /// Hàm `from_value_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `from_value_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn from_value_key(key: &str) -> Self {
         match key {
             "light" => Self::Light,
@@ -46,6 +62,9 @@ impl ThemePreference {
         }
     }
 
+    /// Hàm `resolved_mode` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `resolved_mode` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn resolved_mode(self, appearance: WindowAppearance) -> ThemeMode {
         match self {
             Self::Light => ThemeMode::Light,
@@ -64,9 +83,16 @@ pub enum Density {
     Spacious,
 }
 
+// Khối `impl` liên kết hành vi của `Density` với các trait hoặc method được khai báo bên trong.
 impl Density {
+    /// Hằng `ALL` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    /// Usage: đọc `ALL` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub const ALL: [Self; 2] = [Self::Compact, Self::Spacious];
 
+    /// Hàm `value_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `value_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn value_key(self) -> &'static str {
         match self {
             Self::Compact => "compact",
@@ -74,6 +100,9 @@ impl Density {
         }
     }
 
+    /// Hàm `label_vi` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `label_vi` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn label_vi(self) -> &'static str {
         match self {
             Self::Compact => "Compact",
@@ -81,6 +110,9 @@ impl Density {
         }
     }
 
+    /// Hàm `from_value_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `from_value_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn from_value_key(key: &str) -> Self {
         match key {
             "compact" => Self::Compact,
@@ -88,6 +120,9 @@ impl Density {
         }
     }
 
+    /// Hàm `size` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `size` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn size(self) -> Size {
         match self {
             Self::Compact => Size::Small,
@@ -103,6 +138,9 @@ pub struct AppAppearance {
     pub density: Density,
 }
 
+/// Hàm `appearance` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `appearance` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn appearance(cx: &App) -> AppAppearance {
     let active = crate::settings::AppSettings::global(cx);
     AppAppearance {
@@ -111,6 +149,9 @@ pub fn appearance(cx: &App) -> AppAppearance {
     }
 }
 
+/// Hàm `apply_theme` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `apply_theme` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn apply_theme(cx: &mut App) {
     let pref = appearance(cx).theme;
     match pref {
@@ -126,6 +167,9 @@ pub fn apply_theme(cx: &mut App) {
     }
 }
 
+/// Hàm `page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub(crate) fn page(cx: &App) -> SettingPage {
     let disabled = settings_controller(cx).read(cx).disabled();
     SettingPage::new("Giao diện")
@@ -208,6 +252,7 @@ pub(crate) fn page(cx: &App) -> SettingPage {
         )
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::{AppAppearance, Density, ThemePreference};
@@ -217,6 +262,9 @@ mod tests {
     use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
     use gpui_kit::{AppContext as _, TestAppContext, WindowAppearance, init, px, size};
 
+    // Hàm `open_shell` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `open_shell` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn open_shell(
         cx: &mut TestAppContext,
     ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
@@ -241,6 +289,9 @@ mod tests {
         (handle, view)
     }
 
+    // Hàm `open_settings_page` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `open_settings_page` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn open_settings_page(
         cx: &mut TestAppContext,
     ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
@@ -256,6 +307,9 @@ mod tests {
         (handle, view)
     }
 
+    // Hàm `default_density_is_spacious` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `default_density_is_spacious` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn default_density_is_spacious() {
         assert_eq!(Density::default(), Density::Spacious);
@@ -263,6 +317,9 @@ mod tests {
         assert_eq!(Density::default().label_vi(), "Thoáng");
     }
 
+    // Hàm `theme_modes_include_auto_system` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `theme_modes_include_auto_system` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn theme_modes_include_auto_system() {
         assert!(ThemePreference::ALL.contains(&ThemePreference::Auto));
@@ -286,6 +343,9 @@ mod tests {
         );
     }
 
+    // Hàm `vietnamese_setting_labels` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `vietnamese_setting_labels` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn vietnamese_setting_labels() {
         assert_eq!(ThemePreference::Light.label_vi(), "Sáng");
@@ -294,6 +354,9 @@ mod tests {
         assert_eq!(Density::Spacious.label_vi(), "Thoáng");
     }
 
+    // Hàm `settings_gear_keeps_one_window_and_shows_theme_density` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `settings_gear_keeps_one_window_and_shows_theme_density` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[gpui_kit::test]
     fn settings_gear_keeps_one_window_and_shows_theme_density(cx: &mut TestAppContext) {
         let (handle, view) = open_settings_page(cx);

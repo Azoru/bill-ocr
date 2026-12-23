@@ -1,5 +1,11 @@
+//! Các phép xử lý component nhị phân và quy đổi bounding box. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::collections::VecDeque;
 
+/// Kiểu `BinaryComponent` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `BinaryComponent` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BinaryComponent {
     pub x0: usize,
@@ -9,6 +15,9 @@ pub struct BinaryComponent {
     pub score: f32,
 }
 
+/// Hàm `resize_for_detection` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `resize_for_detection` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn resize_for_detection(width: u32, height: u32, max_side: u32) -> (u32, u32) {
     let largest = width.max(height);
     if largest <= max_side {
@@ -21,6 +30,9 @@ pub fn resize_for_detection(width: u32, height: u32, max_side: u32) -> (u32, u32
     )
 }
 
+/// Hàm `map_box_to_original` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `map_box_to_original` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn map_box_to_original(
     points: [[f32; 2]; 4],
     scale_x: f32,
@@ -38,6 +50,9 @@ pub fn map_box_to_original(
     })
 }
 
+/// Hàm `components_from_probability_map` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `components_from_probability_map` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn components_from_probability_map(
     values: &[f32],
     width: usize,
@@ -103,6 +118,9 @@ pub fn components_from_probability_map(
     components
 }
 
+/// Hàm `component_to_box` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `component_to_box` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn component_to_box(component: BinaryComponent) -> [[f32; 2]; 4] {
     [
         [component.x0 as f32, component.y0 as f32],

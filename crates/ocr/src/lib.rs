@@ -1,9 +1,18 @@
+//! Public boundary của crate và nơi re-export các API mà crate khác được phép dùng. Crate liên quan: `ocr`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 pub mod commands;
+// Module `config` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 mod config;
+/// Module `deepinfra` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod deepinfra;
+/// Module `document` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod document;
+/// Module `model` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod model;
+/// Module `queue` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod queue;
+/// Module `request` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 pub mod request;
 
 pub use commands::{complete_loaded, fail, reset_idle, start_loading};
@@ -27,22 +36,36 @@ pub use request::{
     run_grammar_check_with_random_delay,
 };
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // Hàm `transitions_emit_state_without_sensitive_payloads` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `transitions_emit_state_without_sensitive_payloads` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn transitions_emit_state_without_sensitive_payloads() {
         use std::io::{self, Write};
         use std::sync::{Arc, Mutex};
 
+        // Kiểu `Buffer` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+        // Usage: khởi tạo `Buffer` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+        // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
         #[derive(Clone)]
         struct Buffer(Arc<Mutex<Vec<u8>>>);
+        // Khối `impl` liên kết hành vi của `Buffer` với các trait hoặc method được khai báo bên trong.
         impl Write for Buffer {
+            // Hàm `write` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `write` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
                 self.0.lock().unwrap().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
+            // Hàm `flush` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `flush` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn flush(&mut self) -> io::Result<()> {
                 Ok(())
             }
@@ -78,6 +101,9 @@ mod tests {
         assert!(!output.contains("private-"));
     }
 
+    // Hàm `assert_idle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `assert_idle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn assert_idle(job: &OcrJob) {
         assert_eq!(job.state(), OcrJobState::Idle);
         assert!(job.is_idle());
@@ -86,12 +112,18 @@ mod tests {
         assert!(job.source_path().is_empty());
     }
 
+    // Hàm `new_job_is_idle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `new_job_is_idle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn new_job_is_idle() {
         assert_idle(&OcrJob::new());
         assert_idle(&OcrJob::default());
     }
 
+    // Hàm `idle_to_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `idle_to_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn idle_to_loading() {
         let mut job = OcrJob::new();
@@ -103,6 +135,9 @@ mod tests {
         assert!(job.error().is_none());
     }
 
+    // Hàm `loading_to_loaded` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `loading_to_loaded` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn loading_to_loaded() {
         let mut job = OcrJob::new();
@@ -121,6 +156,9 @@ mod tests {
         assert_eq!(job.source_path(), "a.png");
     }
 
+    // Hàm `loading_to_failed` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `loading_to_failed` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn loading_to_failed() {
         let mut job = OcrJob::new();
@@ -132,6 +170,9 @@ mod tests {
         assert_eq!(job.error(), Some("timeout"));
     }
 
+    // Hàm `loaded_reset_to_idle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `loaded_reset_to_idle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn loaded_reset_to_idle() {
         let mut job = OcrJob::new();
@@ -141,6 +182,9 @@ mod tests {
         assert_idle(&job);
     }
 
+    // Hàm `failed_reset_to_idle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `failed_reset_to_idle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn failed_reset_to_idle() {
         let mut job = OcrJob::new();
@@ -150,6 +194,9 @@ mod tests {
         assert_idle(&job);
     }
 
+    // Hàm `loaded_can_start_new_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `loaded_can_start_new_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn loaded_can_start_new_loading() {
         let mut job = OcrJob::new();
@@ -161,6 +208,9 @@ mod tests {
         assert!(job.result().is_none());
     }
 
+    // Hàm `failed_can_start_new_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `failed_can_start_new_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn failed_can_start_new_loading() {
         let mut job = OcrJob::new();
@@ -172,6 +222,9 @@ mod tests {
         assert_eq!(job.source_path(), "b.jpg");
     }
 
+    // Hàm `cannot_start_while_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `cannot_start_while_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn cannot_start_while_loading() {
         let mut job = OcrJob::new();
@@ -187,6 +240,9 @@ mod tests {
         assert_eq!(job.source_path(), "a.png");
     }
 
+    // Hàm `cannot_complete_from_idle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `cannot_complete_from_idle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn cannot_complete_from_idle() {
         let mut job = OcrJob::new();
@@ -194,6 +250,9 @@ mod tests {
         assert_idle(&job);
     }
 
+    // Hàm `cannot_fail_from_idle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `cannot_fail_from_idle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn cannot_fail_from_idle() {
         let mut job = OcrJob::new();
@@ -201,6 +260,9 @@ mod tests {
         assert_idle(&job);
     }
 
+    // Hàm `cannot_reset_from_idle_or_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `cannot_reset_from_idle_or_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn cannot_reset_from_idle_or_loading() {
         let mut job = OcrJob::new();
@@ -210,6 +272,9 @@ mod tests {
         assert!(job.is_loading());
     }
 
+    // Hàm `cannot_complete_from_loaded_or_failed` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `cannot_complete_from_loaded_or_failed` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn cannot_complete_from_loaded_or_failed() {
         let mut job = OcrJob::new();
@@ -223,6 +288,9 @@ mod tests {
         assert!(complete_loaded(&mut job, OcrResult::default()).is_err());
     }
 
+    // Hàm `cannot_fail_from_loaded` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `cannot_fail_from_loaded` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn cannot_fail_from_loaded() {
         let mut job = OcrJob::new();

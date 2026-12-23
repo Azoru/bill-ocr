@@ -1,3 +1,6 @@
+//! Thiết lập logging và các formatter/redactor để tránh ghi dữ liệu nhạy cảm vào log. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::{
     fmt::{self, Write as _},
     fs::{self, File, OpenOptions},
@@ -17,9 +20,18 @@ use tracing::{
 use tracing_log::NormalizeEvent as _;
 use tracing_subscriber::{EnvFilter, Layer, layer::Context, prelude::*, registry::LookupSpan};
 
+// Hằng `MAX_BYTES` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `MAX_BYTES` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const MAX_BYTES: u64 = 5_000_000;
+// Hằng `RAW_FILES` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+// Usage: đọc `RAW_FILES` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 const RAW_FILES: usize = 5;
 
+// Hàm `log_dir` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `log_dir` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn log_dir(debug: bool, workspace: &Path, executable: &Path) -> io::Result<PathBuf> {
     if debug {
         Ok(workspace.join("logs"))
@@ -31,6 +43,9 @@ fn log_dir(debug: bool, workspace: &Path, executable: &Path) -> io::Result<PathB
     }
 }
 
+/// Hàm `init` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `init` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn init() -> Result<(), Box<dyn std::error::Error>> {
     let file = (|| -> io::Result<RollingFile> {
         let executable = std::env::current_exe()?;
@@ -53,6 +68,9 @@ pub fn init() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// Hàm `api_key_mask` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `api_key_mask` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn api_key_mask(value: &str) -> String {
     match value.find('-') {
         Some(i) if (1..=8).contains(&i) && value[..i].bytes().all(|c| c.is_ascii_alphabetic()) => {
@@ -65,12 +83,33 @@ fn api_key_mask(value: &str) -> String {
 // Best-effort detection, not a guarantee for arbitrary secrets: callers must not log
 // sensitive data. Recognition relies on conventional labels and recognizable formats.
 fn mask(text: &str) -> String {
+    // Hằng `ANSI` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `ANSI` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static ANSI: OnceLock<Regex> = OnceLock::new();
+    // Hằng `LABELED` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `LABELED` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static LABELED: OnceLock<Regex> = OnceLock::new();
+    // Hằng `EMAIL` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `EMAIL` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static EMAIL: OnceLock<Regex> = OnceLock::new();
+    // Hằng `PATH` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `PATH` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static PATH: OnceLock<Regex> = OnceLock::new();
+    // Hằng `PHONE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `PHONE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static PHONE: OnceLock<Regex> = OnceLock::new();
+    // Hằng `SPACED_PATH` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `SPACED_PATH` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static SPACED_PATH: OnceLock<Regex> = OnceLock::new();
+    // Hằng `AUTH` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+    // Usage: đọc `AUTH` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     static AUTH: OnceLock<Regex> = OnceLock::new();
     let ansi = ANSI.get_or_init(|| Regex::new(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_][^\x1b]*\x1b\\|[ -/]*[0-~])").unwrap());
     let clean = ansi.replace_all(text, "");
@@ -204,9 +243,16 @@ fn mask(text: &str) -> String {
     }
 }
 
+// Kiểu `Fields` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `Fields` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Default)]
 struct Fields(String);
+// Khối `impl` liên kết hành vi của `Fields` với các trait hoặc method được khai báo bên trong.
 impl Visit for Fields {
+    // Hàm `record_debug` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `record_debug` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
         if !self.0.is_empty() {
             self.0.push(' ');
@@ -273,6 +319,9 @@ impl Visit for Fields {
     }
 }
 
+// Hàm `format_event` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `format_event` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn format_event(
     timestamp: &str,
     level: &tracing::Level,
@@ -325,12 +374,19 @@ fn format_event(
     )
 }
 
+// Kiểu `LogLayer` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `LogLayer` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct LogLayer {
     file: Option<Mutex<RollingFile>>,
     console: Mutex<Box<dyn Write + Send>>,
     color: bool,
 }
+// Khối `impl` liên kết hành vi của `LogLayer` với các trait hoặc method được khai báo bên trong.
 impl LogLayer {
+    // Hàm `from_file_result` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `from_file_result` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn from_file_result(file: io::Result<RollingFile>) -> (Self, Option<io::Error>) {
         let (file, error) = match file {
             Ok(file) => (Some(Mutex::new(file)), None),
@@ -346,6 +402,9 @@ impl LogLayer {
         )
     }
 }
+// Hàm `project_module` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `project_module` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn project_module(module: &str) -> bool {
     matches!(
         module.split("::").next(),
@@ -353,9 +412,15 @@ fn project_module(module: &str) -> bool {
     )
 }
 
+// Kiểu `SpanFields` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `SpanFields` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct SpanFields(String);
 
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogLayer {
+    // Hàm `on_new_span` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `on_new_span` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
         let mut fields = Fields::default();
         attrs.record(&mut fields);
@@ -364,6 +429,9 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogLayer {
         }
     }
 
+    // Hàm `on_record` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `on_record` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn on_record(&self, id: &Id, values: &Record<'_>, ctx: Context<'_, S>) {
         let mut fields = Fields::default();
         values.record(&mut fields);
@@ -378,6 +446,9 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogLayer {
         }
     }
 
+    // Hàm `on_event` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `on_event` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
         let normalized = event.normalized_metadata();
         let metadata = normalized.as_ref().unwrap_or_else(|| event.metadata());
@@ -439,6 +510,9 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogLayer {
     }
 }
 
+// Kiểu `RollingFile` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `RollingFile` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct RollingFile {
     dir: PathBuf,
     max: u64,
@@ -448,7 +522,11 @@ struct RollingFile {
     size: u64,
     failed: bool,
 }
+// Khối `impl` liên kết hành vi của `RollingFile` với các trait hoặc method được khai báo bên trong.
 impl RollingFile {
+    // Hàm `open` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `open` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn open(dir: PathBuf, max: u64, executable: &Path) -> io::Result<Self> {
         fs::create_dir_all(&dir)?;
         let stem = executable
@@ -474,10 +552,16 @@ impl RollingFile {
         rolling.archive_excess()?;
         Ok(rolling)
     }
+    // Hàm `create_log` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `create_log` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn create_log(dir: &Path, stem: &str) -> io::Result<(PathBuf, File)> {
         let stamp = Local::now().format("%Y%m%d-%H%M%S-%9f").to_string();
         Self::create_log_at(dir, stem, &stamp)
     }
+    // Hàm `create_log_at` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `create_log_at` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn create_log_at(dir: &Path, stem: &str, stamp: &str) -> io::Result<(PathBuf, File)> {
         for n in 0..u32::MAX {
             let path = dir.join(format!("{stem}-{stamp}-{n:010}.log"));
@@ -489,12 +573,18 @@ impl RollingFile {
         }
         Err(io::Error::other("log name space exhausted"))
     }
+    // Hàm `write_event` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `write_event` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn write_event(&mut self, event: &[u8]) -> io::Result<()> {
         self.write_event_with(event, |file, event| {
             file.write_all(event)?;
             file.flush()
         })
     }
+    // Hàm `write_event_with` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `write_event_with` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn write_event_with(
         &mut self,
         event: &[u8],
@@ -524,6 +614,9 @@ impl RollingFile {
         }
         result
     }
+    // Hàm `rotate` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `rotate` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn rotate(&mut self) -> io::Result<()> {
         self.file.sync_all()?;
         let (path, file) = Self::create_log(&self.dir, &self.stem)?;
@@ -532,6 +625,9 @@ impl RollingFile {
         self.size = 0;
         self.archive_excess()
     }
+    // Hàm `new_unique` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `new_unique` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn new_unique(&self, extension: &str) -> io::Result<(PathBuf, File)> {
         let stamp = Local::now().format("%Y%m%d%H%M%S%3f");
         for n in 0..u32::MAX {
@@ -544,6 +640,9 @@ impl RollingFile {
         }
         Err(io::Error::other("log name space exhausted"))
     }
+    // Hàm `archive_excess` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `archive_excess` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn archive_excess(&self) -> io::Result<()> {
         let mut backups = Vec::new();
         for entry in fs::read_dir(&self.dir)? {
@@ -587,6 +686,9 @@ impl RollingFile {
         }
         Ok(())
     }
+    // Hàm `archive` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `archive` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn archive(&self, path: &Path) -> io::Result<()> {
         let name = path
             .file_name()
@@ -631,20 +733,34 @@ impl RollingFile {
     }
 }
 
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Read;
 
+    // Hàm `both_subscriber_sinks_receive_masked_fields` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `both_subscriber_sinks_receive_masked_fields` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn both_subscriber_sinks_receive_masked_fields() {
         use std::sync::Arc;
+        // Kiểu `Capture` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+        // Usage: khởi tạo `Capture` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+        // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
         struct Capture(Arc<Mutex<Vec<u8>>>);
+        // Khối `impl` liên kết hành vi của `Capture` với các trait hoặc method được khai báo bên trong.
         impl Write for Capture {
+            // Hàm `write` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `write` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
                 self.0.lock().unwrap().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
+            // Hàm `flush` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `flush` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn flush(&mut self) -> io::Result<()> {
                 Ok(())
             }
@@ -663,6 +779,9 @@ mod tests {
         let subscriber = tracing_subscriber::registry()
             .with(EnvFilter::new("trace"))
             .with(layer);
+        // Kiểu `Nested` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+        // Usage: khởi tạo `Nested` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+        // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
         #[derive(Debug)]
         struct Nested {
             password: &'static str,
@@ -761,6 +880,9 @@ mod tests {
         assert!(!file.contains('\x1b'));
     }
 
+    // Hàm `masks_root_paths_without_damaging_urls_or_prose` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `masks_root_paths_without_damaging_urls_or_prose` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn masks_root_paths_without_damaging_urls_or_prose() {
         assert_eq!(mask("file /invoice.jpg"), "file ***/invoice.jpg");
@@ -775,6 +897,9 @@ mod tests {
         assert_eq!(api_key_mask("12345-abcdef"), "***");
     }
 
+    // Hàm `masks_identifiable_values` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `masks_identifiable_values` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn masks_identifiable_values() {
         let text = mask(
@@ -790,6 +915,9 @@ mod tests {
         assert!(text.contains("ordinary text"));
     }
 
+    // Hàm `formatting_and_level_only_color` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `formatting_and_level_only_color` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn formatting_and_level_only_color() {
         let plain = format_event(
@@ -817,6 +945,9 @@ mod tests {
         assert_eq!(colored, "t m \x1b[33mWARN\x1b[0m f.rs:1 hello\n");
         assert!(!plain.contains('\x1b'));
     }
+    // Hàm `resolves_paths_independently_of_cwd` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `resolves_paths_independently_of_cwd` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn resolves_paths_independently_of_cwd() {
         assert_eq!(
@@ -828,6 +959,9 @@ mod tests {
             Path::new("/app/bin/logs")
         );
     }
+    // Hàm `rotates_archives_and_restarts_without_overwrite` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `rotates_archives_and_restarts_without_overwrite` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn rotates_archives_and_restarts_without_overwrite() {
         let dir = tempfile::tempdir().unwrap();
@@ -881,6 +1015,9 @@ mod tests {
             }
         }
     }
+    // Hàm `names_collisions_and_legacy_migration` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `names_collisions_and_legacy_migration` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn names_collisions_and_legacy_migration() {
         let dir = tempfile::tempdir().unwrap();
@@ -941,6 +1078,9 @@ mod tests {
             b"legacy backup"
         );
     }
+    // Hàm `full_log_is_preserved_in_one_archive` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `full_log_is_preserved_in_one_archive` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn full_log_is_preserved_in_one_archive() {
         let dir = tempfile::tempdir().unwrap();
@@ -973,6 +1113,9 @@ mod tests {
         entry.read_to_end(&mut data).unwrap();
         assert_eq!(data, bytes);
     }
+    // Hàm `oversized_event_is_explicitly_rejected_without_changing_file` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `oversized_event_is_explicitly_rejected_without_changing_file` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn oversized_event_is_explicitly_rejected_without_changing_file() {
         let dir = tempfile::tempdir().unwrap();
@@ -983,6 +1126,9 @@ mod tests {
         assert!(error.to_string().contains("console only"));
         assert_eq!(fs::read(&file.path).unwrap(), b"ok\n");
     }
+    // Hàm `failure_after_partial_write_disables_future_writes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `failure_after_partial_write_disables_future_writes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn failure_after_partial_write_disables_future_writes() {
         let dir = tempfile::tempdir().unwrap();
@@ -1003,15 +1149,28 @@ mod tests {
         );
         assert_eq!(fs::read(&file.path).unwrap(), b"123");
     }
+    // Hàm `failed_file_setup_preserves_console_logging` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `failed_file_setup_preserves_console_logging` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn failed_file_setup_preserves_console_logging() {
         use std::sync::Arc;
+        // Kiểu `Capture` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+        // Usage: khởi tạo `Capture` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+        // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
         struct Capture(Arc<Mutex<Vec<u8>>>);
+        // Khối `impl` liên kết hành vi của `Capture` với các trait hoặc method được khai báo bên trong.
         impl Write for Capture {
+            // Hàm `write` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `write` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
                 self.0.lock().unwrap().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
+            // Hàm `flush` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+            // Usage: gọi `flush` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+            // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             fn flush(&mut self) -> io::Result<()> {
                 Ok(())
             }
@@ -1034,6 +1193,9 @@ mod tests {
                 .contains("console survives")
         );
     }
+    // Hàm `project_filter_handles_native_and_bridged_events_before_writing` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `project_filter_handles_native_and_bridged_events_before_writing` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn project_filter_handles_native_and_bridged_events_before_writing() {
         let dir = tempfile::tempdir().unwrap();
@@ -1110,6 +1272,9 @@ mod tests {
         }
     }
 
+    // Hàm `actual_events_are_filtered_and_control_characters_escaped` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `actual_events_are_filtered_and_control_characters_escaped` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn actual_events_are_filtered_and_control_characters_escaped() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,3 +1,6 @@
+//! Mô hình và view lịch sử session, tìm kiếm, chọn session và hiển thị OCR đã commit. Crate liên quan: `bills`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::path::{Path, PathBuf};
 
 use gpui_kit::base::TestSupportExt as _;
@@ -18,6 +21,9 @@ use ocr::{OcrResult, complete_loaded};
 use crate::commands::open_bill;
 use crate::model::{Bill, BillId, BillWorkspace, Session, SessionId};
 
+/// Enum `HistoryLayout` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `HistoryLayout` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HistoryLayout {
     #[default]
@@ -26,6 +32,9 @@ pub enum HistoryLayout {
     LargeIcon,
 }
 
+/// Hàm `session_display_name` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `session_display_name` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn session_display_name(session: &Session) -> String {
     session
         .bills()
@@ -36,6 +45,9 @@ pub fn session_display_name(session: &Session) -> String {
         .unwrap_or_else(|| format!("Phiên {}", session.id().raw()))
 }
 
+/// Hàm `filter_sessions_by_name` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `filter_sessions_by_name` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn filter_sessions_by_name<'a>(
     sessions: impl IntoIterator<Item = &'a Session>,
     query: &str,
@@ -58,11 +70,17 @@ pub fn last_committed_ocr_text(session: &Session) -> Option<&str> {
         .and_then(|bill| bill.ocr().result().map(|r| r.text.as_str()))
 }
 
+/// Hàm `session_ocr_is_loading` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `session_ocr_is_loading` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn session_ocr_is_loading(session: &Session) -> bool {
     session.iter_bills().any(|bill| bill.ocr().is_loading())
         && last_committed_ocr_text(session).is_none()
 }
 
+/// Hàm `seed_history_mock` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `seed_history_mock` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub fn seed_history_mock(workspace: &mut BillWorkspace) {
     let first = open_bill(workspace, "hoa-don-a.jpg").expect("jpg");
     if let Some(bill) = workspace.current_session_mut().bill_mut(first) {
@@ -109,6 +127,9 @@ pub fn seed_history_mock(workspace: &mut BillWorkspace) {
     }
 }
 
+/// Kiểu `HistoryView` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `HistoryView` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub struct HistoryView {
     workspace: BillWorkspace,
     layout: HistoryLayout,
@@ -118,7 +139,11 @@ pub struct HistoryView {
     selected_bill_id: Option<BillId>,
 }
 
+// Khối `impl` liên kết hành vi của `HistoryView` với các trait hoặc method được khai báo bên trong.
 impl HistoryView {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut workspace = BillWorkspace::new();
         seed_history_mock(&mut workspace);
@@ -152,19 +177,31 @@ impl HistoryView {
         }
     }
 
+    /// Hàm `layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn layout(&self) -> HistoryLayout {
         self.layout
     }
 
+    /// Hàm `set_layout` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_layout` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_layout(&mut self, layout: HistoryLayout, cx: &mut Context<Self>) {
         self.layout = layout;
         cx.notify();
     }
 
+    /// Hàm `search_query` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `search_query` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn search_query(&self, cx: &App) -> String {
         self.search.read(cx).value().to_string()
     }
 
+    /// Hàm `set_search` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_search` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_search(
         &mut self,
         query: impl Into<String>,
@@ -179,18 +216,30 @@ impl HistoryView {
         cx.notify();
     }
 
+    /// Hàm `workspace` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `workspace` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn workspace(&self) -> &BillWorkspace {
         &self.workspace
     }
 
+    /// Hàm `selected_session_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `selected_session_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn selected_session_id(&self) -> Option<SessionId> {
         self.selected_session_id
     }
 
+    /// Hàm `selected_bill_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `selected_bill_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn selected_bill_id(&self) -> Option<BillId> {
         self.selected_bill_id
     }
 
+    /// Hàm `visible_sessions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `visible_sessions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn visible_sessions(&self, cx: &App) -> Vec<SessionId> {
         filter_sessions_by_name(self.workspace.sessions(), &self.search_query(cx))
             .into_iter()
@@ -198,6 +247,9 @@ impl HistoryView {
             .collect()
     }
 
+    /// Hàm `select_session` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `select_session` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn select_session(&mut self, id: SessionId, cx: &mut Context<Self>) {
         self.selected_session_id = Some(id);
         self.selected_bill_id = self
@@ -207,6 +259,9 @@ impl HistoryView {
         cx.notify();
     }
 
+    // Hàm `clamp_selection` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `clamp_selection` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn clamp_selection(&mut self, cx: &mut Context<Self>) {
         let visible = self.visible_sessions(cx);
         if let Some(id) = self.selected_session_id
@@ -220,12 +275,18 @@ impl HistoryView {
         }
     }
 
+    // Hàm `selected_session` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `selected_session` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn selected_session(&self) -> Option<&Session> {
         self.selected_session_id
             .and_then(|id| self.workspace.session(id))
     }
 }
 
+// Hàm `history_result_panel` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `history_result_panel` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn history_result_panel(session: Option<&Session>) -> impl IntoElement {
     let loading = session.is_some_and(session_ocr_is_loading);
     let committed = session.and_then(last_committed_ocr_text);
@@ -249,7 +310,11 @@ fn history_result_panel(session: Option<&Session>) -> impl IntoElement {
         })
 }
 
+// Khối `impl` liên kết hành vi của `HistoryView` với các trait hoặc method được khai báo bên trong.
 impl Render for HistoryView {
+    // Hàm `render` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `render` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
         let query = self.search_query(cx);

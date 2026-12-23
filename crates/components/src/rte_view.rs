@@ -1,3 +1,6 @@
+//! Component RichTextEditor: giữ EditorState, đồng bộ text/decoration và render toolbar. Crate liên quan: `components`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -25,14 +28,26 @@ use crate::rte_model::{
     ListKind, RteCommand, RteDecorations, StickyStyle, char_len, clamp_chars, line_byte_range,
 };
 
+// Alias `RteOnCommand` đặt tên miền cho một kiểu kỹ thuật để các hàm trong module dễ đọc và nhất quán hơn.
+// Usage: dùng `RteOnCommand` thay cho kiểu nền trong chữ ký hàm và các cấu trúc dữ liệu liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 type RteOnCommand = Rc<dyn Fn(RteCommand, &mut Window, &mut App) + 'static>;
 
+/// Hằng `FONT_SIZES` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
+/// Usage: đọc `FONT_SIZES` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub const FONT_SIZES: &[u8] = &[8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 
+/// Enum `RichTextEditorEvent` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
+/// Usage: tạo một variant của `RichTextEditorEvent` rồi dùng `match`/helper method để xử lý từng trường hợp.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub enum RichTextEditorEvent {
     Change,
 }
 
+/// Kiểu `RichTextEditor` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `RichTextEditor` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub struct RichTextEditor {
     editor: Entity<EditorState>,
     styles: TextDecorationCollection,
@@ -53,9 +68,16 @@ pub struct RichTextEditor {
     font_size: u8,
 }
 
+// Kiểu `RteInlays` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `RteInlays` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct RteInlays(WeakEntity<RichTextEditor>);
 
+// Khối `impl` liên kết hành vi của `RteInlays` với các trait hoặc method được khai báo bên trong.
 impl InlayHintProvider for RteInlays {
+    // Hàm `inlay_hints` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `inlay_hints` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn inlay_hints(
         &self,
         text: &Rope,
@@ -72,9 +94,16 @@ impl InlayHintProvider for RteInlays {
     }
 }
 
+// Kiểu `RteLines` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `RteLines` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 struct RteLines(WeakEntity<RichTextEditor>);
 
+// Khối `impl` liên kết hành vi của `RteLines` với các trait hoặc method được khai báo bên trong.
 impl LineDecorationProvider for RteLines {
+    // Hàm `line_decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `line_decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
         let Some(view) = self.0.upgrade() else {
             return Vec::new();
@@ -91,7 +120,11 @@ impl LineDecorationProvider for RteLines {
     }
 }
 
+// Khối `impl` liên kết hành vi của `RichTextEditor` với các trait hoặc method được khai báo bên trong.
 impl RichTextEditor {
+    /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         // tracing::info!(
         //     target: "components::rte",
@@ -159,41 +192,68 @@ impl RichTextEditor {
         }
     }
 
+    /// Hàm `editor` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `editor` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn editor(&self) -> &Entity<EditorState> {
         &self.editor
     }
 
+    /// Hàm `sticky` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `sticky` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn sticky(&self) -> StickyStyle {
         self.sticky
     }
 
+    /// Hàm `decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn decorations(&self) -> &RteDecorations {
         &self.decorations
     }
 
+    /// Hàm `text` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `text` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn text(&self, cx: &App) -> String {
         self.editor.read(cx).value().to_string()
     }
 
+    /// Hàm `char_cap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `char_cap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn char_cap(&self) -> Option<usize> {
         self.char_cap
     }
 
+    /// Hàm `set_char_cap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_char_cap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_char_cap(&mut self, max: Option<usize>, cx: &mut Context<Self>) {
         self.char_cap = max;
         cx.notify();
     }
 
+    /// Hàm `set_id_prefix` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_id_prefix` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_id_prefix(&mut self, prefix: &'static str, cx: &mut Context<Self>) {
         self.prefix = prefix;
         cx.notify();
     }
 
+    /// Hàm `set_instance_id` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_instance_id` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_instance_id(&mut self, id: u64, cx: &mut Context<Self>) {
         self.instance_id = id;
         cx.notify();
     }
 
+    /// Hàm `set_placeholder` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `set_placeholder` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn set_placeholder(
         &mut self,
         placeholder: impl Into<SharedString>,
@@ -203,6 +263,9 @@ impl RichTextEditor {
         cx.notify();
     }
 
+    /// Hàm `load` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `load` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn load(
         &mut self,
         text: impl Into<String>,
@@ -222,6 +285,9 @@ impl RichTextEditor {
         cx.notify();
     }
 
+    /// Hàm `pull_for_test` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `pull_for_test` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn pull_for_test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.last_len = 0;
         let editor = self.editor.clone();
@@ -241,6 +307,9 @@ impl RichTextEditor {
         }
     }
 
+    /// Hàm `apply_command` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    /// Usage: gọi `apply_command` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn apply_command(&mut self, command: RteCommand, cx: &mut Context<Self>) {
         self.refresh_toolbar(cx);
         let range = self.editor.read(cx).selected_range();
@@ -316,6 +385,9 @@ impl RichTextEditor {
         cx.notify();
     }
 
+    // Hàm `refresh_toolbar` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `refresh_toolbar` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn refresh_toolbar(&mut self, cx: &App) {
         let editor = self.editor.read(cx);
         let range = editor.selected_range();
@@ -333,6 +405,9 @@ impl RichTextEditor {
         self.toolbar.indent = block.indent;
     }
 
+    // Hàm `prefix_hints` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `prefix_hints` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn prefix_hints(&self, text: &str) -> Vec<InlayHint> {
         let d = &self.decorations;
         let mut hints = Vec::new();
@@ -350,6 +425,9 @@ impl RichTextEditor {
         hints
     }
 
+    // Hàm `push_value` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `push_value` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn push_value(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.applying = true;
         self.editor.update(cx, |state, cx| {
@@ -358,6 +436,9 @@ impl RichTextEditor {
         self.applying = false;
     }
 
+    // Hàm `clamped_over_cap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `clamped_over_cap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn clamped_over_cap(&self, text: &str, max: usize) -> String {
         if char_len(&self.committed) >= max {
             self.committed.clone()
@@ -366,6 +447,9 @@ impl RichTextEditor {
         }
     }
 
+    // Hàm `revert_over_cap` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `revert_over_cap` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn revert_over_cap(
         &mut self,
         editor: Entity<EditorState>,
@@ -387,6 +471,9 @@ impl RichTextEditor {
         .detach();
     }
 
+    // Hàm `sync_from_editor` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `sync_from_editor` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn sync_from_editor(&mut self, editor: &Entity<EditorState>, cx: &mut Context<Self>) {
         let mut text = editor.read(cx).value().to_string();
         if let Some(max) = self.char_cap
@@ -411,6 +498,9 @@ impl RichTextEditor {
         cx.notify();
     }
 
+    // Hàm `apply_edits` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `apply_edits` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn apply_edits(
         &mut self,
         event: &InputEditsEvent,
@@ -454,6 +544,9 @@ impl RichTextEditor {
         cx.notify();
     }
 
+    // Hàm `paint_decorations` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `paint_decorations` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn paint_decorations(&mut self, cx: &mut App) {
         let mut decorations = Vec::new();
         for range in &self.decorations.bold {
@@ -484,6 +577,9 @@ impl RichTextEditor {
     }
 }
 
+// Hàm `inline_style` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `inline_style` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn inline_style(bold: bool, italic: bool, strike: bool, link: bool) -> HighlightStyle {
     HighlightStyle {
         font_weight: bold.then_some(FontWeight::BOLD),
@@ -501,6 +597,9 @@ fn inline_style(bold: bool, italic: bool, strike: bool, link: bool) -> Highlight
     }
 }
 
+/// Hàm `inlay_at` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+/// Usage: gọi `inlay_at` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub(crate) fn inlay_at(text: &str, offset: usize, label: &str) -> InlayHint {
     let offset = crate::rte_model::floor_char_boundary(text, offset.min(text.len()));
     let before = &text[..offset];
@@ -519,9 +618,14 @@ pub(crate) fn inlay_at(text: &str, offset: usize, label: &str) -> InlayHint {
     }
 }
 
+// Khối `impl` liên kết hành vi của `EventEmitter` với các trait hoặc method được khai báo bên trong.
 impl EventEmitter<RichTextEditorEvent> for RichTextEditor {}
 
+// Khối `impl` liên kết hành vi của `RichTextEditor` với các trait hoặc method được khai báo bên trong.
 impl Render for RichTextEditor {
+    // Hàm `render` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `render` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.refresh_toolbar(cx);
         let instance = self.instance_id;
@@ -608,6 +712,9 @@ impl Render for RichTextEditor {
     }
 }
 
+// Hàm `id_suffix` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `id_suffix` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn id_suffix(prefix: &'static str, suffix: &'static str) -> &'static str {
     match (prefix, suffix) {
         ("ocr-note", "root") => "ocr-note-root",
@@ -643,6 +750,9 @@ fn id_suffix(prefix: &'static str, suffix: &'static str) -> &'static str {
     }
 }
 
+// Kiểu `ToolbarState` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `ToolbarState` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy)]
 struct ToolbarState {
     bold: bool,
@@ -656,7 +766,11 @@ struct ToolbarState {
     font_size: u8,
 }
 
+// Khối `impl` liên kết hành vi của `ToolbarState` với các trait hoặc method được khai báo bên trong.
 impl Default for ToolbarState {
+    // Hàm `default` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `default` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     fn default() -> Self {
         Self {
             bold: false,
@@ -672,6 +786,9 @@ impl Default for ToolbarState {
     }
 }
 
+// Hàm `toolbar` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `toolbar` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn toolbar(
     prefix: &'static str,
     id: u64,
@@ -802,6 +919,9 @@ fn toolbar(
         )
 }
 
+// Hàm `cmd_toggle` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `cmd_toggle` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 fn cmd_toggle(
     id: impl Into<ElementId>,
     tooltip: &'static str,
@@ -818,10 +938,14 @@ fn cmd_toggle(
         .on_click(move |_, window, cx| on_command(command, window, cx))
 }
 
+// Module `unicode_offset_tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 #[cfg(test)]
 mod unicode_offset_tests {
     use super::inlay_at;
 
+    // Hàm `inlay_at_utf16_column_not_utf8_bytes_for_vietnamese` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `inlay_at_utf16_column_not_utf8_bytes_for_vietnamese` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
     fn inlay_at_utf16_column_not_utf8_bytes_for_vietnamese() {
         let text = "ễx";

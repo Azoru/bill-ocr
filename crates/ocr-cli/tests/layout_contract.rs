@@ -1,3 +1,6 @@
+//! Các kiểm thử hợp đồng cho module tương ứng; kiểm tra đầu ra quan sát được thay vì triển khai nội bộ. Crate liên quan: `ocr-cli`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use image::{DynamicImage, Rgb, RgbImage};
 use ocr_cli::layout::{
     LayoutModelOutput, associate_ocr_regions, layout_label, postprocess_layout, preprocess_layout,
@@ -5,6 +8,9 @@ use ocr_cli::layout::{
 };
 use ocr_cli::pipeline::{OcrReport, TextRegion};
 
+// Hàm `layout_preprocessing_produces_800_square_nchw_tensor_with_unit_scaling` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `layout_preprocessing_produces_800_square_nchw_tensor_with_unit_scaling` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn layout_preprocessing_produces_800_square_nchw_tensor_with_unit_scaling() {
     let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(20, 10, Rgb([255, 64, 0])));
@@ -17,6 +23,9 @@ fn layout_preprocessing_produces_800_square_nchw_tensor_with_unit_scaling() {
     assert_eq!(tensor[[0, 2, 0, 0]], 0.0);
 }
 
+// Hàm `layout_output_validation_rejects_mismatched_model_shapes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `layout_output_validation_rejects_mismatched_model_shapes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn layout_output_validation_rejects_mismatched_model_shapes() {
     let output = LayoutModelOutput {
@@ -33,6 +42,9 @@ fn layout_output_validation_rejects_mismatched_model_shapes() {
     assert!(error.contains("logits"));
 }
 
+// Hàm `layout_postprocessing_selects_labels_filters_confidence_and_maps_boxes` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `layout_postprocessing_selects_labels_filters_confidence_and_maps_boxes` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn layout_postprocessing_selects_labels_filters_confidence_and_maps_boxes() {
     let mut logits = vec![0.0; 2 * 25];
@@ -62,6 +74,9 @@ fn layout_postprocessing_selects_labels_filters_confidence_and_maps_boxes() {
     );
 }
 
+// Hàm `layout_reading_order_is_applied_to_regions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `layout_reading_order_is_applied_to_regions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn layout_reading_order_is_applied_to_regions() {
     let mut logits = vec![0.0; 2 * 25];
@@ -88,6 +103,9 @@ fn layout_reading_order_is_applied_to_regions() {
     assert!(regions[0].box_points[0][0] < regions[1].box_points[0][0]);
 }
 
+// Hàm `ocr_regions_are_associated_with_containing_layout_region` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `ocr_regions_are_associated_with_containing_layout_region` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn ocr_regions_are_associated_with_containing_layout_region() {
     let output = LayoutModelOutput {
@@ -119,12 +137,18 @@ fn ocr_regions_are_associated_with_containing_layout_region() {
     assert_eq!(regions[0].text.as_deref(), Some("Tổng cộng"));
 }
 
+// Hàm `layout_labels_include_pp_doclayout_v3_table_class` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `layout_labels_include_pp_doclayout_v3_table_class` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn layout_labels_include_pp_doclayout_v3_table_class() {
     assert_eq!(layout_label(21), Some("table"));
     assert_eq!(layout_label(25), None);
 }
 
+// Hàm `report_serialization_includes_optional_layout_regions` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+// Usage: gọi `report_serialization_includes_optional_layout_regions` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[test]
 fn report_serialization_includes_optional_layout_regions() {
     let output = LayoutModelOutput {
