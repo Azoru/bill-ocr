@@ -271,8 +271,7 @@ Settings full-page: compose từ `app` hoặc capability riêng **khi** có đ�
 
 Không triển khai các mục này cho đến khi có chỉ định:
 
-1. Các bước cụ thể của **Stepper**
-2. Nội dung **StatusBar**
+1. Nội dung **StatusBar**
 3. Mục **menu bar**
 4. Mục **Sidebar** (chỉ có chỗ đặt, chưa có item)
 5. Schema bảng OCR / cột Excel / cách edit ô

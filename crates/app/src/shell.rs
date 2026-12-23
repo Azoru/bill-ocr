@@ -12,7 +12,10 @@ use gpui_kit::component::{
     label::Label,
     resizable_panel,
     sidebar::{Sidebar, SidebarCollapsible, SidebarFooter, SidebarMenu, SidebarMenuItem},
+    stepper::{Stepper, StepperItem},
+    v_flex,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Thanh tiêu đề tiếng Việt (A3). Không bo góc cửa sổ ở đây (A4 blocked).
@@ -215,7 +218,7 @@ impl Render for AppShell {
                             .min_w_0()
                             .min_h_0()
                             .child(match screen {
-                                AppScreen::Ocr => ocr_page(self.ocr.clone()),
+                                AppScreen::Ocr => ocr_page(self.ocr.clone(), cx),
                                 AppScreen::History => history_page(self.history.clone()),
                                 AppScreen::Settings => settings_page(cx),
                             }),
@@ -224,7 +227,44 @@ impl Render for AppShell {
     }
 }
 
-fn ocr_page(ocr: Entity<BillView>) -> AnyElement {
+fn ocr_result_view(ocr: Entity<BillView>, cx: &App) -> impl IntoElement {
+    let (step, completed, text) = ocr.read_with(cx, |view: &BillView, _| {
+        view.selected_ocr_view_state()
+            .map(|(step, completed, text)| (Some(step), completed, text))
+            .unwrap_or((None, false, None))
+    });
+
+    v_flex()
+        .id("ocr-result-view")
+        .test_support()
+        .size_full()
+        .child(
+            step.map(|step| {
+                Stepper::new("ocr-result-stepper")
+                    .selected_index(step)
+                    .items([
+                        StepperItem::new().child("Chuẩn bị ảnh"),
+                        StepperItem::new().child("Xếp hàng"),
+                        StepperItem::new().child("Phân tích ảnh"),
+                        StepperItem::new().child("Kiểm tra kết quả"),
+                        StepperItem::new().child("Kiểm tra ngữ pháp"),
+                        StepperItem::new().child("Hoàn tất"),
+                    ])
+            })
+            .unwrap_or_else(|| Stepper::new("ocr-result-stepper").items([])),
+        )
+        .when(completed, |this| {
+            this.child(
+                div()
+                    .id("ocr-result-content")
+                    .test_support()
+                    .child(Label::new(text.unwrap_or_default())),
+            )
+        })
+        .when(!completed, |this| this.child(Label::new("Đang xử lý OCR")))
+}
+
+fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
     h_resizable("ocr-split")
         .child(
             resizable_panel().size(OCR_IMAGE_PANE_INITIAL).child(
@@ -235,7 +275,7 @@ fn ocr_page(ocr: Entity<BillView>) -> AnyElement {
                     .min_w_0()
                     .min_h_0()
                     .p_4()
-                    .child(ocr),
+                    .child(ocr.clone()),
             ),
         )
         .child(
@@ -246,7 +286,7 @@ fn ocr_page(ocr: Entity<BillView>) -> AnyElement {
                     .size_full()
                     .min_w_0()
                     .p_4()
-                    .child(Label::new("Xem trước kết quả")),
+                    .child(ocr_result_view(ocr.clone(), cx)),
             ),
         )
         .into_any_element()
@@ -535,6 +575,24 @@ mod tests {
             window.render_frame(cx);
             assert!(window.find(("ocr-image", 1u64)).visible());
             assert!(window.find("ocr-shimmer").visible());
+            assert!(
+                window
+                    .within("ocr-preview-pane")
+                    .find("ocr-result-stepper")
+                    .visible()
+            );
+            assert!(
+                window
+                    .within("ocr-image-pane")
+                    .try_find("ocr-result-stepper")
+                    .is_none()
+            );
+            assert!(
+                window
+                    .within("ocr-preview-pane")
+                    .try_find("ocr-result-content")
+                    .is_none()
+            );
             assert!(window.try_find("ocr-carousel").is_none());
         })
         .unwrap();
