@@ -46,7 +46,7 @@ fn lists_sessions_and_hides_notes(cx: &mut TestAppContext) {
         assert!(window.try_find(("ocr-note", 0u64)).is_none());
         assert!(window.try_find(("ocr-note", 1u64)).is_none());
         assert!(window.find("history-ocr-text").visible());
-        assert!(window.find("history-carousel").visible());
+        assert!(window.try_find("history-carousel").is_none());
     })
     .unwrap();
     view.read_with(cx, |history, _| {

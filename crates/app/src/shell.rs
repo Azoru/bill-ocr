@@ -1,8 +1,10 @@
 use crate::appearance::{
-    appearance, appearance_settings, apply_theme, ensure_appearance, ThemePreference,
+    ThemePreference, appearance, appearance_settings, apply_theme, ensure_appearance,
 };
 use app_assets::IconName;
-use bills::{BillView, HistoryView};
+use bills::{BillView, BillViewEvent, HistoryView};
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::{
     Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
     button::{Button, ButtonVariants as _},
@@ -10,8 +12,10 @@ use gpui_kit::component::{
     label::Label,
     resizable_panel,
     sidebar::{Sidebar, SidebarCollapsible, SidebarFooter, SidebarMenu, SidebarMenuItem},
+    stepper::{Stepper, StepperItem},
+    v_flex,
 };
-use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Thanh tiêu đề tiếng Việt (A3). Không bo góc cửa sổ ở đây (A4 blocked).
@@ -42,9 +46,24 @@ pub struct AppShell {
 impl AppShell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         ensure_appearance(cx);
+        let ocr = cx.new(|cx| BillView::new(window, cx));
+        let notification_window = window.window_handle();
+        let _ = cx.subscribe(&ocr, move |_shell, _view, event: &BillViewEvent, cx| {
+            let BillViewEvent::ImageRejected { path } = event;
+            let path = path.clone();
+            let _ = notification_window.update(cx, move |_, window, cx| {
+                window.push_notification(
+                    gpui_kit::component::notification::Notification::error(format!(
+                        "Không thể mở ảnh: {path}"
+                    ))
+                    .title("Ảnh không hợp lệ"),
+                    cx,
+                );
+            });
+        });
         Self {
             screen: AppScreen::Ocr,
-            ocr: cx.new(|cx| BillView::new(window, cx)),
+            ocr,
             history: cx.new(|cx| HistoryView::new(window, cx)),
             appearance_sub: None,
         }
@@ -58,11 +77,7 @@ impl AppShell {
                     return;
                 }
                 if appearance(cx).theme == ThemePreference::Auto {
-                    Theme::change(
-                        ThemeMode::from(window.appearance()),
-                        Some(window),
-                        cx,
-                    );
+                    Theme::change(ThemeMode::from(window.appearance()), Some(window), cx);
                 }
             }
         }));
@@ -203,7 +218,7 @@ impl Render for AppShell {
                             .min_w_0()
                             .min_h_0()
                             .child(match screen {
-                                AppScreen::Ocr => ocr_page(self.ocr.clone()),
+                                AppScreen::Ocr => ocr_page(self.ocr.clone(), cx),
                                 AppScreen::History => history_page(self.history.clone()),
                                 AppScreen::Settings => settings_page(cx),
                             }),
@@ -212,34 +227,67 @@ impl Render for AppShell {
     }
 }
 
-fn ocr_page(ocr: Entity<BillView>) -> AnyElement {
+fn ocr_result_view(ocr: Entity<BillView>, cx: &App) -> impl IntoElement {
+    let (step, completed, text) = ocr.read_with(cx, |view: &BillView, _| {
+        view.selected_ocr_view_state()
+            .map(|(step, completed, text)| (Some(step), completed, text))
+            .unwrap_or((None, false, None))
+    });
+
+    v_flex()
+        .id("ocr-result-view")
+        .test_support()
+        .size_full()
+        .child(
+            step.map(|step| {
+                Stepper::new("ocr-result-stepper")
+                    .selected_index(step)
+                    .items([
+                        StepperItem::new().child("Chuẩn bị ảnh"),
+                        StepperItem::new().child("Xếp hàng"),
+                        StepperItem::new().child("Phân tích ảnh"),
+                        StepperItem::new().child("Kiểm tra kết quả"),
+                        StepperItem::new().child("Kiểm tra ngữ pháp"),
+                        StepperItem::new().child("Hoàn tất"),
+                    ])
+            })
+            .unwrap_or_else(|| Stepper::new("ocr-result-stepper").items([])),
+        )
+        .when(completed, |this| {
+            this.child(
+                div()
+                    .id("ocr-result-content")
+                    .test_support()
+                    .child(Label::new(text.unwrap_or_default())),
+            )
+        })
+        .when(!completed, |this| this.child(Label::new("Đang xử lý OCR")))
+}
+
+fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
     h_resizable("ocr-split")
         .child(
-            resizable_panel()
-                .size(OCR_IMAGE_PANE_INITIAL)
-                .child(
-                    div()
-                        .id("ocr-image-pane")
-                        .test_support()
-                        .size_full()
-                        .min_w_0()
-                        .min_h_0()
-                        .p_4()
-                        .child(ocr),
-                ),
+            resizable_panel().size(OCR_IMAGE_PANE_INITIAL).child(
+                div()
+                    .id("ocr-image-pane")
+                    .test_support()
+                    .size_full()
+                    .min_w_0()
+                    .min_h_0()
+                    .p_4()
+                    .child(ocr.clone()),
+            ),
         )
         .child(
-            resizable_panel()
-                .size(OCR_PREVIEW_PANE_INITIAL)
-                .child(
-                    div()
-                        .id("ocr-preview-pane")
-                        .test_support()
-                        .size_full()
-                        .min_w_0()
-                        .p_4()
-                        .child(Label::new("Xem trước kết quả")),
-                ),
+            resizable_panel().size(OCR_PREVIEW_PANE_INITIAL).child(
+                div()
+                    .id("ocr-preview-pane")
+                    .test_support()
+                    .size_full()
+                    .min_w_0()
+                    .p_4()
+                    .child(ocr_result_view(ocr.clone(), cx)),
+            ),
         )
         .into_any_element()
 }
@@ -269,10 +317,7 @@ pub fn app_window_options() -> WindowOptions {
 
 /// Mở đúng một cửa sổ; Root do `gpui_kit::open_window` gắn lớp ngoài (A1, A2).
 pub fn open_app_window(cx: &mut App) -> Task<Result<(AnyWindowHandle, Entity<AppShell>)>> {
-    assert!(
-        cx.windows().is_empty(),
-        "bill-ocr không mở cửa sổ thứ hai"
-    );
+    assert!(cx.windows().is_empty(), "bill-ocr không mở cửa sổ thứ hai");
     open_window(app_window_options(), cx, |window, cx| {
         let view = cx.new(|cx| AppShell::new(window, cx));
         apply_theme(cx);
@@ -302,7 +347,9 @@ mod tests {
         window.pointer_up(pos, MouseButton::Left, cx);
     }
 
-    fn open_shell(cx: &mut TestAppContext) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
+    fn open_shell(
+        cx: &mut TestAppContext,
+    ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppShell>) {
         cx.update(|cx| {
             init(cx);
         });
@@ -522,14 +569,30 @@ mod tests {
         })
         .unwrap();
         assert!(cx.did_prompt_for_paths());
-        cx.simulate_path_prompt_response(|_| {
-            Some(vec![std::path::PathBuf::from("hoa-don.png")])
-        });
+        cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("hoa-don.png")]));
         cx.run_until_parked();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(window.find(("ocr-image", 1u64)).visible());
             assert!(window.find("ocr-shimmer").visible());
+            assert!(
+                window
+                    .within("ocr-preview-pane")
+                    .find("ocr-result-stepper")
+                    .visible()
+            );
+            assert!(
+                window
+                    .within("ocr-image-pane")
+                    .try_find("ocr-result-stepper")
+                    .is_none()
+            );
+            assert!(
+                window
+                    .within("ocr-preview-pane")
+                    .try_find("ocr-result-content")
+                    .is_none()
+            );
             assert!(window.try_find("ocr-carousel").is_none());
         })
         .unwrap();
@@ -552,9 +615,19 @@ mod tests {
         assert!(cx.did_prompt_for_paths());
         cx.simulate_path_prompt_response(|_| None);
         cx.run_until_parked();
-        assert!(!cx.did_prompt_for_paths(), "attachment click opened a second path prompt");
+        assert!(
+            !cx.did_prompt_for_paths(),
+            "attachment click opened a second path prompt"
+        );
         view.read_with(cx, |shell, cx| {
-            assert!(shell.ocr_view().read(cx).workspace().current_session().is_empty());
+            assert!(
+                shell
+                    .ocr_view()
+                    .read(cx)
+                    .workspace()
+                    .current_session()
+                    .is_empty()
+            );
         });
     }
 
@@ -566,9 +639,7 @@ mod tests {
             window.click("ocr-attachment", cx);
         })
         .unwrap();
-        cx.simulate_path_prompt_response(|_| {
-            Some(vec![std::path::PathBuf::from("phone.heic")])
-        });
+        cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("phone.heic")]));
         cx.run_until_parked();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -577,7 +648,14 @@ mod tests {
         })
         .unwrap();
         view.read_with(cx, |shell, cx| {
-            assert!(shell.ocr_view().read(cx).workspace().current_session().is_empty());
+            assert!(
+                shell
+                    .ocr_view()
+                    .read(cx)
+                    .workspace()
+                    .current_session()
+                    .is_empty()
+            );
         });
         cx.update(|cx| {
             assert_eq!(cx.windows().len(), 1);
@@ -602,7 +680,10 @@ mod tests {
         .unwrap();
         view.read_with(cx, |shell, cx| {
             assert_eq!(shell.screen(), AppScreen::History);
-            assert_eq!(shell.history_view().read(cx).layout(), bills::HistoryLayout::List);
+            assert_eq!(
+                shell.history_view().read(cx).layout(),
+                bills::HistoryLayout::List
+            );
         });
         cx.update_window(handle, |_, window, cx| {
             window.click("history-layout-details", cx);

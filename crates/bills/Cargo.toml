@@ -10,6 +10,9 @@ components.workspace = true
 ocr.workspace = true
 shared.workspace = true
 app_assets.workspace = true
+object_store.workspace = true
+rusqlite.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

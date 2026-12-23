@@ -1,8 +1,29 @@
 pub mod commands;
+pub mod deepinfra;
+pub mod document;
 pub mod model;
+pub mod queue;
+pub mod request;
 
 pub use commands::{complete_loaded, fail, reset_idle, start_loading};
+pub use deepinfra::{
+    DEFAULT_DEEPINFRA_MODEL, DEFAULT_DEEPINFRA_SYSTEM_PROMPT, DeepInfraConfig, DeepInfraError,
+    DeepInfraReport, parse_document, run_deepinfra, run_deepinfra_document,
+    run_deepinfra_document_with_permit,
+};
+pub use document::{
+    DocumentMetadata, OcrCell, OcrColumn, OcrDocument, OcrFooter, OcrKeyValuePair, OcrPage, OcrRow,
+    OcrSignatureRegion, OcrTable, OcrTextRegion, OcrValue,
+};
 pub use model::{OcrJob, OcrJobState, OcrResult, TransitionError};
+pub use queue::{
+    CancellationToken, OcrQueue, OcrQueueError, OcrTaskHandle, QueueConfig, RequestPermit,
+};
+pub use request::{
+    GRAMMAR_CHECK_MAX_DELAY, GRAMMAR_CHECK_MIN_DELAY, OcrRequest, OcrRequestError, OcrRequestState,
+    OcrStepperStep, random_grammar_check_delay, run_grammar_check,
+    run_grammar_check_with_random_delay,
+};
 
 #[cfg(test)]
 mod tests {
@@ -20,7 +41,9 @@ mod tests {
                 self.0.lock().unwrap().extend_from_slice(bytes);
                 Ok(bytes.len())
             }
-            fn flush(&mut self) -> io::Result<()> { Ok(()) }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
         }
 
         let buffer = Buffer(Arc::new(Mutex::new(Vec::new())));
@@ -34,7 +57,13 @@ mod tests {
         tracing::subscriber::with_default(subscriber, || {
             let mut job = OcrJob::new();
             start_loading(&mut job, "private-image.png").unwrap();
-            complete_loaded(&mut job, OcrResult { text: "private-result".into() }).unwrap();
+            complete_loaded(
+                &mut job,
+                OcrResult {
+                    text: "private-result".into(),
+                },
+            )
+            .unwrap();
             start_loading(&mut job, "private-image.png").unwrap();
             fail(&mut job, "private-error").unwrap();
             reset_idle(&mut job).unwrap();
@@ -123,13 +152,7 @@ mod tests {
     fn loaded_can_start_new_loading() {
         let mut job = OcrJob::new();
         start_loading(&mut job, "a.png").unwrap();
-        complete_loaded(
-            &mut job,
-            OcrResult {
-                text: "old".into(),
-            },
-        )
-        .unwrap();
+        complete_loaded(&mut job, OcrResult { text: "old".into() }).unwrap();
         start_loading(&mut job, "b.jpg").unwrap();
         assert!(job.is_loading());
         assert_eq!(job.source_path(), "b.jpg");

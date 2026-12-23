@@ -4,10 +4,6 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{
     Selectable as _,
     button::{Button, ButtonVariants as _},
-    carousel::{
-        Carousel, CarouselContent, CarouselEvent, CarouselItem, CarouselNext, CarouselPrevious,
-        CarouselState,
-    },
     h_flex,
     input::{Input, InputEvent, InputState},
     label::Label,
@@ -17,9 +13,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use ocr::{complete_loaded, OcrResult};
+use ocr::{OcrResult, complete_loaded};
 
-use crate::commands::{open_bill, session_shows_carousel};
+use crate::commands::open_bill;
 use crate::model::{Bill, BillId, BillWorkspace, Session, SessionId};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,9 +44,7 @@ pub fn filter_sessions_by_name<'a>(
     sessions
         .into_iter()
         .filter(|session| !session.is_empty())
-        .filter(|session| {
-            q.is_empty() || session_display_name(session).to_lowercase().contains(&q)
-        })
+        .filter(|session| q.is_empty() || session_display_name(session).to_lowercase().contains(&q))
         .collect()
 }
 
@@ -91,27 +85,27 @@ pub fn seed_history_mock(workspace: &mut BillWorkspace) {
     }
 
     let other = workspace.add_session();
-    if let Some(session) = workspace.session_mut(other) {
-        let id = session.add_bill();
-        if let Some(bill) = session.bill_mut(id) {
-            bill.set_path("phieu-kho.jpg");
-            let _ = ocr::start_loading(bill.ocr_mut(), "phieu-kho.jpg");
-            let _ = complete_loaded(
-                bill.ocr_mut(),
-                OcrResult {
-                    text: "Kho A".into(),
-                },
-            );
-        }
+    if let Some(session) = workspace.session_mut(other)
+        && let Ok(id) = session.add_bill()
+        && let Some(bill) = session.bill_mut(id)
+    {
+        bill.set_path("phieu-kho.jpg");
+        let _ = ocr::start_loading(bill.ocr_mut(), "phieu-kho.jpg");
+        let _ = complete_loaded(
+            bill.ocr_mut(),
+            OcrResult {
+                text: "Kho A".into(),
+            },
+        );
     }
 
     let loading = workspace.add_session();
-    if let Some(session) = workspace.session_mut(loading) {
-        let id = session.add_bill();
-        if let Some(bill) = session.bill_mut(id) {
-            bill.set_path("dang-ocr.jpg");
-            let _ = ocr::start_loading(bill.ocr_mut(), "dang-ocr.jpg");
-        }
+    if let Some(session) = workspace.session_mut(loading)
+        && let Ok(id) = session.add_bill()
+        && let Some(bill) = session.bill_mut(id)
+    {
+        bill.set_path("dang-ocr.jpg");
+        let _ = ocr::start_loading(bill.ocr_mut(), "dang-ocr.jpg");
     }
 }
 
@@ -122,8 +116,6 @@ pub struct HistoryView {
     _search_sub: Subscription,
     selected_session_id: Option<SessionId>,
     selected_bill_id: Option<BillId>,
-    carousel: Entity<CarouselState>,
-    _carousel_sub: Subscription,
 }
 
 impl HistoryView {
@@ -142,11 +134,6 @@ impl HistoryView {
                 cx.notify();
             }
         });
-        let carousel = cx.new(|_| CarouselState::new(0));
-        let _carousel_sub = cx.subscribe(&carousel, |this, _, event: &CarouselEvent, cx| {
-            let CarouselEvent::Change(index) = event;
-            this.select_bill_at(*index, cx);
-        });
         let selected_session_id = filter_sessions_by_name(workspace.sessions(), "")
             .first()
             .map(|s| s.id());
@@ -155,18 +142,14 @@ impl HistoryView {
                 .session(id)
                 .and_then(|s| s.bills().last().map(Bill::id))
         });
-        let mut this = Self {
+        Self {
             workspace,
             layout: HistoryLayout::List,
             search,
             _search_sub,
             selected_session_id,
             selected_bill_id,
-            carousel,
-            _carousel_sub,
-        };
-        this.sync_carousel(cx);
-        this
+        }
     }
 
     pub fn layout(&self) -> HistoryLayout {
@@ -182,7 +165,12 @@ impl HistoryView {
         self.search.read(cx).value().to_string()
     }
 
-    pub fn set_search(&mut self, query: impl Into<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_search(
+        &mut self,
+        query: impl Into<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let query = query.into();
         self.search.update(cx, |input, cx| {
             input.set_value(query, window, cx);
@@ -216,50 +204,20 @@ impl HistoryView {
             .workspace
             .session(id)
             .and_then(|s| s.bills().last().map(Bill::id));
-        self.sync_carousel(cx);
         cx.notify();
     }
 
     fn clamp_selection(&mut self, cx: &mut Context<Self>) {
         let visible = self.visible_sessions(cx);
-        if let Some(id) = self.selected_session_id {
-            if !visible.contains(&id) {
-                self.selected_session_id = visible.first().copied();
-                self.selected_bill_id = self
-                    .selected_session_id
-                    .and_then(|id| self.workspace.session(id))
-                    .and_then(|s| s.bills().last().map(Bill::id));
-                self.sync_carousel(cx);
-            }
-        }
-    }
-
-    fn select_bill_at(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(session) = self
-            .selected_session_id
-            .and_then(|id| self.workspace.session(id))
+        if let Some(id) = self.selected_session_id
+            && !visible.contains(&id)
         {
-            self.selected_bill_id = session.bills().get(index).map(Bill::id);
-        }
-        cx.notify();
-    }
-
-    fn sync_carousel(&mut self, cx: &mut Context<Self>) {
-        let n = self
-            .selected_session_id
-            .and_then(|id| self.workspace.session(id).map(Session::len))
-            .unwrap_or(0);
-        let selected = self.selected_bill_id.and_then(|bill_id| {
-            self.selected_session_id
+            self.selected_session_id = visible.first().copied();
+            self.selected_bill_id = self
+                .selected_session_id
                 .and_then(|id| self.workspace.session(id))
-                .and_then(|s| s.bills().iter().position(|bill| bill.id() == bill_id))
-        });
-        self.carousel.update(cx, |state, cx| {
-            state.set_item_count(n, cx);
-            if let Some(index) = selected {
-                state.set_selected_index(index, cx);
-            }
-        });
+                .and_then(|s| s.bills().last().map(Bill::id));
+        }
     }
 
     fn selected_session(&self) -> Option<&Session> {
@@ -268,18 +226,9 @@ impl HistoryView {
     }
 }
 
-fn history_result_panel(session: Option<&Session>, carousel: &Entity<CarouselState>) -> impl IntoElement {
+fn history_result_panel(session: Option<&Session>) -> impl IntoElement {
     let loading = session.is_some_and(session_ocr_is_loading);
     let committed = session.and_then(last_committed_ocr_text);
-    let slides: Vec<(u64, String)> = session
-        .map(|s| {
-            s.bills()
-                .iter()
-                .filter_map(|bill| bill.path().map(|p| (bill.id().raw(), p.to_string())))
-                .collect()
-        })
-        .unwrap_or_default();
-    let show_carousel = session_shows_carousel(slides.len());
 
     v_flex()
         .id("history-result")
@@ -287,50 +236,16 @@ fn history_result_panel(session: Option<&Session>, carousel: &Entity<CarouselSta
         .flex_1()
         .min_h_0()
         .gap_2()
-        .when(show_carousel, |el| {
-            el.child(
-                div()
-                    .id("history-carousel")
-                    .test_support()
-                    .w_full()
-                    .child(
-                        Carousel::new("history-carousel-root", carousel)
-                            .accessibility_label("Hóa đơn trong phiên")
-                            .w_full()
-                            .child(
-                                CarouselContent::new(carousel).children(
-                                    slides.iter().enumerate().map(|(index, (id, path))| {
-                                        let name = Path::new(path)
-                                            .file_name()
-                                            .and_then(|n| n.to_str())
-                                            .unwrap_or(path);
-                                        CarouselItem::new(
-                                            ("history-carousel-item", *id),
-                                            index,
-                                            carousel,
-                                        )
-                                        .child(Label::new(name.to_string()))
-                                    }),
-                                ),
-                            )
-                            .child(CarouselPrevious::new(carousel))
-                            .child(CarouselNext::new(carousel)),
-                    ),
-            )
-        })
-        .map(|el| {
-            if loading {
-                el.child(Label::new("Đang OCR…"))
-            } else if let Some(text) = committed {
-                el.child(
-                    div()
-                        .id("history-ocr-text")
-                        .test_support()
-                        .child(Label::new(text.to_string())),
-                )
-            } else {
-                el.child(Label::new("Chưa có kết quả OCR đã chốt"))
-            }
+        .child(if loading {
+            Label::new("Đang OCR…").into_any_element()
+        } else if let Some(text) = committed {
+            div()
+                .id("history-ocr-text")
+                .test_support()
+                .child(Label::new(text.to_string()))
+                .into_any_element()
+        } else {
+            Label::new("Chưa có kết quả OCR đã chốt").into_any_element()
         })
 }
 
@@ -338,7 +253,7 @@ impl Render for HistoryView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
         let query = self.search_query(cx);
-        let sessions: Vec<(SessionId, String, Option<String>, bool)> =
+        let sessions: Vec<(SessionId, String, Option<String>)> =
             filter_sessions_by_name(self.workspace.sessions(), &query)
                 .into_iter()
                 .map(|session| {
@@ -346,7 +261,6 @@ impl Render for HistoryView {
                         session.id(),
                         session_display_name(session),
                         last_committed_ocr_text(session).map(str::to_string),
-                        session_shows_carousel(session.len()),
                     )
                 })
                 .collect();
@@ -370,11 +284,7 @@ impl Render for HistoryView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(
-                        Input::new(&self.search)
-                            .id("history-search")
-                            .w_full(),
-                    )
+                    .child(Input::new(&self.search).id("history-search").w_full())
                     .child(
                         Button::new("history-layout-list")
                             .ghost()
@@ -430,7 +340,7 @@ impl Render for HistoryView {
                             .id("history-list")
                             .test_support()
                             .child(v_flex().gap_1().children(sessions.iter().map(
-                                |(id, name, _, _)| {
+                                |(id, name, _)| {
                                     let sid = *id;
                                     ListItem::new(("history-session", sid.raw()))
                                         .selected(selected == Some(sid))
@@ -460,11 +370,10 @@ impl Render for HistoryView {
                                             .child(Label::new("Phiên"))
                                             .child(Label::new("Kết quả")),
                                     )
-                                    .children(sessions.iter().map(|(id, name, summary, _)| {
+                                    .children(sessions.iter().map(|(id, name, summary)| {
                                         let sid = *id;
-                                        let summary = summary
-                                            .clone()
-                                            .unwrap_or_else(|| "—".to_string());
+                                        let summary =
+                                            summary.clone().unwrap_or_else(|| "—".to_string());
                                         h_flex()
                                             .id(("history-session", sid.raw()))
                                             .test_support()
@@ -485,8 +394,8 @@ impl Render for HistoryView {
                         HistoryLayout::LargeIcon => div()
                             .id("history-icons")
                             .test_support()
-                            .child(h_flex().gap_3().flex_wrap().children(
-                                sessions.iter().map(|(id, name, _, _)| {
+                            .child(h_flex().gap_3().flex_wrap().children(sessions.iter().map(
+                                |(id, name, _)| {
                                     let sid = *id;
                                     let path = self
                                         .workspace
@@ -515,8 +424,8 @@ impl Render for HistoryView {
                                                 .object_fit(ObjectFit::Contain),
                                         )
                                         .child(Label::new(name.clone()))
-                                }),
-                            ))
+                                },
+                            )))
                             .into_any_element(),
                     }),
             )
@@ -529,6 +438,6 @@ impl Render for HistoryView {
                         .object_fit(ObjectFit::Contain),
                 )
             })
-            .child(history_result_panel(self.selected_session(), &self.carousel))
+            .child(history_result_panel(self.selected_session()))
     }
 }

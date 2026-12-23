@@ -3,6 +3,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, WindowOptions, init, open_window, px, size};
 
 use crate::bill_view::BillView;
+use crate::model::BillId;
 use crate::note::{ListKind, note_char_len};
 
 fn open_bill_view(
@@ -37,7 +38,10 @@ fn open_bill_view(
 fn note_on_ocr_with_count_and_toolbar(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);
     cx.simulate_window_resize(handle, size(px(1200.), px(900.)));
-    view.update(cx, |view, cx| view.set_note_text("hello", cx));
+    view.update(cx, |view, cx| {
+        view.open_paths([std::path::PathBuf::from("a.jpg")], cx);
+        view.set_note_text("hello", cx);
+    });
     let id = view.read_with(cx, |v, _| v.selected_bill_id().unwrap().raw());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -95,9 +99,158 @@ fn note_bill_switch_restores_text_and_decorations(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn carousel_is_not_rendered(cx: &mut TestAppContext) {
+    let (handle, view) = open_bill_view(cx);
+    cx.simulate_window_resize(handle, size(px(1200.), px(900.)));
+    view.update(cx, |view, cx| {
+        view.open_paths(
+            [
+                std::path::PathBuf::from("a.jpg"),
+                std::path::PathBuf::from("b.png"),
+            ],
+            cx,
+        );
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("ocr-carousel").is_none());
+        assert!(window.try_find("ocr-carousel-previous-slot").is_none());
+        assert!(window.try_find("ocr-carousel-content-slot").is_none());
+        assert!(window.try_find("ocr-carousel-next-slot").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn selecting_attachment_uses_its_bill_id(cx: &mut TestAppContext) {
+    let (handle, view) = open_bill_view(cx);
+    cx.simulate_window_resize(handle, size(px(1200.), px(900.)));
+    view.update(cx, |view, cx| {
+        let unrendered_bill = view
+            .workspace_mut()
+            .current_session_mut()
+            .add_bill()
+            .expect("bill ID available");
+        view.open_paths(
+            [
+                std::path::PathBuf::from("a.jpg"),
+                std::path::PathBuf::from("b.png"),
+            ],
+            cx,
+        );
+        let rendered_bill = view.workspace().current_session().bills()[1].id();
+        assert_ne!(unrendered_bill, rendered_bill);
+    });
+    let expected = view.read_with(cx, |view, _| {
+        view.workspace().current_session().bills()[1].id()
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(("ocr-attachment-image", expected.raw()), cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).selected_bill_id(), Some(expected));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn ensure_selected_bill_chooses_last_bill_when_selection_is_none(cx: &mut TestAppContext) {
+    let (_handle, view) = open_bill_view(cx);
+    view.update(cx, |view, cx| {
+        view.open_paths(
+            [
+                std::path::PathBuf::from("a.jpg"),
+                std::path::PathBuf::from("b.png"),
+                std::path::PathBuf::from("c.jpeg"),
+            ],
+            cx,
+        );
+        view.workspace_mut()
+            .current_session_mut()
+            .set_selected_bill_id(None);
+        view.set_note_text("last", cx);
+        let last = view
+            .workspace()
+            .current_session()
+            .bills()
+            .last()
+            .unwrap()
+            .id();
+        assert_eq!(view.selected_bill_id(), Some(last));
+    });
+}
+
+#[gpui_kit::test]
+fn ensure_selected_bill_chooses_nearest_lower_bill_for_stale_selection(cx: &mut TestAppContext) {
+    let (_handle, view) = open_bill_view(cx);
+    view.update(cx, |view, cx| {
+        view.open_paths(
+            [
+                std::path::PathBuf::from("a.jpg"),
+                std::path::PathBuf::from("b.png"),
+                std::path::PathBuf::from("c.jpeg"),
+            ],
+            cx,
+        );
+        let bills = view.workspace().current_session().bills();
+        let stale = bills[1].id();
+        let expected = bills[0].id();
+        view.workspace_mut()
+            .current_session_mut()
+            .remove_bill(stale);
+        view.workspace_mut()
+            .current_session_mut()
+            .set_selected_bill_id(Some(stale));
+        view.set_note_text("nearest", cx);
+        assert_eq!(view.selected_bill_id(), Some(expected));
+    });
+}
+
+#[gpui_kit::test]
+fn ensure_selected_bill_chooses_smallest_greater_bill_when_no_lower_exists(
+    cx: &mut TestAppContext,
+) {
+    let (_handle, view) = open_bill_view(cx);
+    view.update(cx, |view, cx| {
+        view.open_paths(
+            [
+                std::path::PathBuf::from("a.jpg"),
+                std::path::PathBuf::from("b.png"),
+                std::path::PathBuf::from("c.jpeg"),
+            ],
+            cx,
+        );
+        let bills = view.workspace().current_session().bills();
+        let first = bills[0].id();
+        let stale = BillId::new(first.raw().saturating_sub(1));
+        let expected = bills[0].id();
+        view.workspace_mut()
+            .current_session_mut()
+            .set_selected_bill_id(Some(stale));
+        view.set_note_text("nearest greater", cx);
+        assert_eq!(view.selected_bill_id(), Some(expected));
+    });
+}
+
+#[gpui_kit::test]
+fn ensure_selected_bill_leaves_empty_session_empty(cx: &mut TestAppContext) {
+    let (_handle, view) = open_bill_view(cx);
+    view.update(cx, |view, cx| {
+        view.set_note_text("no attachment", cx);
+        assert!(view.workspace().current_session().is_empty());
+        assert_eq!(view.selected_bill_id(), None);
+    });
+}
+
+#[gpui_kit::test]
 fn note_cap_1000(cx: &mut TestAppContext) {
     let (handle, view) = open_bill_view(cx);
-    view.update(cx, |view, cx| view.set_note_text("x".repeat(1000), cx));
+    view.update(cx, |view, cx| {
+        view.open_paths([std::path::PathBuf::from("a.jpg")], cx);
+        view.set_note_text("x".repeat(1000), cx);
+    });
     let id = view.read_with(cx, |v, _| v.selected_bill_id().unwrap().raw());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);

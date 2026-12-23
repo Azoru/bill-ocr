@@ -5,44 +5,50 @@ use components::{RichTextEditor, RichTextEditorEvent};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{
     Icon,
-    attachment::{Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle},
-    button::{Button, ButtonVariants},
-    carousel::{
-        Carousel, CarouselContent, CarouselEvent, CarouselItem, CarouselNext, CarouselPrevious,
-        CarouselState,
+    attachment::{
+        Attachment, AttachmentContent, AttachmentGroup, AttachmentMedia, AttachmentTitle,
     },
-    h_flex,
     input::EditorState,
     label::Label,
-    scroll::ScrollableElement as _,
-    shimmer::ShimmerText,
     v_flex,
 };
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::commands::{open_bill, session_shows_carousel};
+use crate::attachment_store::AttachmentStore;
+use crate::commands::{is_readable_image_path, try_open_bill};
 use crate::model::{Bill, BillId, BillWorkspace};
 use crate::note::{NOTE_MAX_CHARS, NoteCommand, NoteDecorations, StickyStyle};
+use crate::persistence::WorkspaceStore;
+
+/// Events emitted by the OCR bill view for app-level effects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BillViewEvent {
+    ImageRejected { path: String },
+}
+
+impl EventEmitter<BillViewEvent> for BillView {}
 
 pub struct BillView {
     workspace: BillWorkspace,
-    selected_bill_id: Option<BillId>,
-    carousel: Entity<CarouselState>,
-    _carousel_sub: Subscription,
+    store: Option<WorkspaceStore>,
     note: Entity<RichTextEditor>,
     _note_change: Subscription,
     _note_observe: Subscription,
     note_reload: bool,
+    attachment_scroll: ScrollHandle,
 }
 
 impl BillView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let carousel = cx.new(|_| CarouselState::new(0));
-        let _carousel_sub = cx.subscribe(&carousel, |this, _, event: &CarouselEvent, cx| {
-            let CarouselEvent::Change(index) = event;
-            this.select_bill_at(*index, cx);
-        });
+        let store = if cfg!(test) {
+            None
+        } else {
+            WorkspaceStore::open_default().ok()
+        };
+        let workspace = store
+            .as_ref()
+            .and_then(|store| store.load().ok())
+            .unwrap_or_default();
         let note = cx.new(|cx| {
             let mut rte = RichTextEditor::new(window, cx);
             rte.set_id_prefix("ocr-note", cx);
@@ -51,22 +57,19 @@ impl BillView {
             rte
         });
         let _note_change = cx.subscribe(&note, |this, _rte, _: &RichTextEditorEvent, cx| {
-            this.ensure_selected_bill();
             this.flush_note_to_bill(cx);
         });
         let _note_observe = cx.observe(&note, |this, _, cx| {
-            this.ensure_selected_bill();
             this.flush_note_to_bill(cx);
         });
         Self {
-            workspace: BillWorkspace::new(),
-            selected_bill_id: None,
-            carousel,
-            _carousel_sub,
+            workspace,
+            store,
             note,
             _note_change,
             _note_observe,
-            note_reload: false,
+            note_reload: true,
+            attachment_scroll: ScrollHandle::new(),
         }
     }
 
@@ -79,12 +82,21 @@ impl BillView {
     }
 
     pub fn selected_bill_id(&self) -> Option<BillId> {
-        self.selected_bill_id
+        self.workspace.current_session().selected_bill_id()
     }
 
     pub fn selected_bill(&self) -> Option<&Bill> {
-        let id = self.selected_bill_id?;
+        let id = self.selected_bill_id()?;
         self.workspace.current_session().bill(id)
+    }
+
+    pub fn selected_ocr_view_state(&self) -> Option<(usize, bool, Option<String>)> {
+        let bill = self.selected_bill()?;
+        Some((
+            bill.ocr_request().current_step().index(),
+            bill.ocr_request().state() == ocr::OcrRequestState::Completed && bill.ocr().is_loaded(),
+            bill.ocr().result().map(|result| result.text.clone()),
+        ))
     }
 
     pub fn note_editor(&self, cx: &App) -> Entity<EditorState> {
@@ -102,57 +114,142 @@ impl BillView {
     }
 
     pub fn select_bill_for_test(&mut self, id: BillId, cx: &mut Context<Self>) {
-        self.flush_note_to_bill(cx);
-        self.selected_bill_id = Some(id);
-        self.note_reload = true;
-        self.sync_carousel(cx);
-        cx.notify();
+        self.select_bill(id, cx);
     }
 
     pub fn open_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>, cx: &mut Context<Self>) {
         self.flush_note_to_bill(cx);
+        let mut added = 0;
+        let mut opened_ids = Vec::new();
         for path in paths {
             let Some(text) = path.to_str() else {
                 continue;
             };
-            if let Some(id) = open_bill(&mut self.workspace, text) {
-                self.selected_bill_id = Some(id);
+            if !is_readable_image_path(text) {
+                cx.emit(BillViewEvent::ImageRejected {
+                    path: text.to_owned(),
+                });
+                continue;
+            }
+            match try_open_bill(&mut self.workspace, text) {
+                Ok(id) => {
+                    if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
+                        let _ = bill
+                            .ocr_request_mut()
+                            .set_state(ocr::OcrRequestState::Queued);
+                    }
+                    self.workspace
+                        .current_session_mut()
+                        .set_selected_bill_id(Some(id));
+                    opened_ids.push(id);
+                    added += 1;
+                }
+                Err(error) => {
+                    tracing::debug!(?error, path = text, "image rejected");
+                    cx.emit(BillViewEvent::ImageRejected {
+                        path: text.to_owned(),
+                    });
+                }
             }
         }
-        self.sync_carousel(cx);
-        self.note_reload = true;
-        cx.notify();
+        if added > 0 {
+            self.attachment_scroll
+                .scroll_to_item(self.workspace.current_session().len());
+            self.note_reload = true;
+            self.persist();
+            cx.notify();
+            for id in opened_ids {
+                self.start_mock_ocr(id, cx);
+            }
+        }
+    }
+
+    fn start_mock_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
+        let delay = ocr::random_grammar_check_delay();
+        cx.spawn(async move |this, cx| {
+            let can_continue = this
+                .update(cx, |this, cx| {
+                    let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
+                        return false;
+                    };
+                    let request = bill.ocr_request_mut();
+                    let Ok(()) = request.set_state(ocr::OcrRequestState::Analyzing) else {
+                        return false;
+                    };
+                    let _ = request.set_state(ocr::OcrRequestState::Validating);
+                    let _ = request.set_state(ocr::OcrRequestState::GrammarChecking);
+                    cx.notify();
+                    true
+                })
+                .unwrap_or(false);
+            if !can_continue {
+                return;
+            }
+
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
+                    return;
+                };
+                if bill
+                    .ocr_request_mut()
+                    .set_state(ocr::OcrRequestState::Completed)
+                    .is_ok()
+                {
+                    let _ = ocr::complete_loaded(
+                        bill.ocr_mut(),
+                        ocr::OcrResult {
+                            text: "mock".into(),
+                        },
+                    );
+                    this.persist();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub fn complete_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(id) = self.selected_bill_id else {
+        let Some(id) = self.selected_bill_id() else {
             return false;
         };
         let Some(bill) = self.workspace.current_session_mut().bill_mut(id) else {
             return false;
         };
-        let ok = ocr::complete_loaded(
-            bill.ocr_mut(),
-            ocr::OcrResult {
-                text: "mock".into(),
-            },
-        )
-        .is_ok();
+        let request_completed = bill
+            .ocr_request_mut()
+            .set_state(ocr::OcrRequestState::Completed)
+            .is_ok();
+        let ok = request_completed
+            && ocr::complete_loaded(
+                bill.ocr_mut(),
+                ocr::OcrResult {
+                    text: "mock".into(),
+                },
+            )
+            .is_ok();
         if ok {
+            self.persist();
             cx.notify();
         }
         ok
     }
 
     pub fn fail_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(id) = self.selected_bill_id else {
+        let Some(id) = self.selected_bill_id() else {
             return false;
         };
         let Some(bill) = self.workspace.current_session_mut().bill_mut(id) else {
             return false;
         };
-        let ok = ocr::fail(bill.ocr_mut(), "mock").is_ok();
+        let request_failed = bill
+            .ocr_request_mut()
+            .set_state(ocr::OcrRequestState::Failed)
+            .is_ok();
+        let ok = request_failed && ocr::fail(bill.ocr_mut(), "mock").is_ok();
         if ok {
+            self.persist();
             cx.notify();
         }
         ok
@@ -186,66 +283,107 @@ impl BillView {
         .detach();
     }
 
-    fn select_bill_at(&mut self, index: usize, cx: &mut Context<Self>) {
+    fn persist(&self) {
+        if let Some(store) = &self.store
+            && let Err(error) = store.save(&self.workspace)
+        {
+            tracing::warn!(?error, "failed to persist workspace");
+        }
+    }
+
+    fn select_bill(&mut self, id: BillId, cx: &mut Context<Self>) {
+        if self.workspace.current_session().bill(id).is_none() {
+            return;
+        }
         self.flush_note_to_bill(cx);
-        self.selected_bill_id = self
-            .workspace
-            .current_session()
-            .bills()
-            .get(index)
-            .map(Bill::id);
+        self.workspace
+            .current_session_mut()
+            .set_selected_bill_id(Some(id));
         self.note_reload = true;
+        self.persist();
         cx.notify();
     }
 
-    fn sync_carousel(&mut self, cx: &mut Context<Self>) {
-        let n = self.workspace.current_session().len();
-        let selected = self.selected_bill_id.and_then(|id| {
-            self.workspace
-                .current_session()
+    fn ensure_selected_bill(&mut self) -> Option<BillId> {
+        let session = self.workspace.current_session();
+        if let Some(id) = session.selected_bill_id() {
+            if session.bill(id).is_some() {
+                return Some(id);
+            }
+            let lower = session
                 .bills()
                 .iter()
-                .position(|bill| bill.id() == id)
-        });
-        self.carousel.update(cx, |state, cx| {
-            state.set_item_count(n, cx);
-            if let Some(index) = selected {
-                state.set_selected_index(index, cx);
-            }
-        });
-    }
-
-    fn ensure_selected_bill(&mut self) -> BillId {
-        if let Some(id) = self.selected_bill_id {
-            if self.workspace.current_session().bill(id).is_some() {
-                return id;
-            }
+                .map(Bill::id)
+                .filter(|candidate| candidate.raw() < id.raw())
+                .max_by_key(|candidate| candidate.raw());
+            let higher = session
+                .bills()
+                .iter()
+                .map(Bill::id)
+                .filter(|candidate| candidate.raw() > id.raw())
+                .min_by_key(|candidate| candidate.raw());
+            let fallback = lower.or(higher);
+            self.workspace
+                .current_session_mut()
+                .set_selected_bill_id(fallback);
+            self.persist();
+            return fallback;
         }
-        let session = self.workspace.current_session();
-        if let Some(id) = session.bills().first().map(Bill::id) {
-            self.selected_bill_id = Some(id);
-            return id;
+        let fallback = session.bills().last().map(Bill::id);
+        self.workspace
+            .current_session_mut()
+            .set_selected_bill_id(fallback);
+        if fallback.is_some() {
+            self.persist();
         }
-        let id = self.workspace.current_session_mut().add_bill();
-        self.selected_bill_id = Some(id);
-        id
+        fallback
     }
 
     fn flush_note_to_bill(&mut self, cx: &mut App) {
-        let id = match self.selected_bill_id {
-            Some(id) => id,
-            None => return,
+        let Some(id) = self.selected_bill_id() else {
+            return;
         };
         let text = self.note.read(cx).text(cx);
         let decorations = self.note.read(cx).decorations().clone();
-        if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
-            bill.set_note(text);
-            bill.set_note_decorations(decorations);
+        let Some(bill) = self.workspace.current_session_mut().bill_mut(id) else {
+            return;
+        };
+        bill.set_note(text);
+        bill.set_note_decorations(decorations);
+        self.persist();
+    }
+
+    fn remove_bill(&mut self, bill_id: BillId, cx: &mut Context<Self>) {
+        let selected = self.selected_bill_id() == Some(bill_id);
+        let path = self
+            .workspace
+            .current_session()
+            .bill(bill_id)
+            .and_then(Bill::path)
+            .map(str::to_owned);
+        let Some(removed) = self.workspace.current_session_mut().remove_bill(bill_id) else {
+            return;
+        };
+        if let Some(path) = path.as_deref()
+            && let Ok(store) = AttachmentStore::default_store()
+            && store.stored_path(path).is_file()
+            && let Err(error) = store.remove(path)
+        {
+            tracing::warn!(?error, path, "failed to remove managed attachment");
         }
+        tracing::debug!(bill_id = removed.id().raw(), "bill removed");
+        if selected {
+            self.ensure_selected_bill();
+            self.note_reload = true;
+        }
+        self.persist();
+        cx.notify();
     }
 
     pub fn insert_note_text(&mut self, chunk: &str, cx: &mut Context<Self>) -> bool {
-        let id = self.ensure_selected_bill();
+        let Some(id) = self.ensure_selected_bill() else {
+            return false;
+        };
         let ok = self
             .workspace
             .current_session_mut()
@@ -257,6 +395,7 @@ impl BillView {
             .unwrap_or(false);
         if ok {
             self.note_reload = true;
+            self.persist();
         }
         cx.notify();
         ok
@@ -268,19 +407,25 @@ impl BillView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.ensure_selected_bill();
-        self.note.update(cx, |rte, cx| rte.apply_command(command, cx));
+        if self.ensure_selected_bill().is_none() {
+            return;
+        }
+        self.note
+            .update(cx, |rte, cx| rte.apply_command(command, cx));
         self.flush_note_to_bill(cx);
         cx.notify();
     }
 
     pub fn set_note_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
-        let id = self.ensure_selected_bill();
+        let Some(id) = self.ensure_selected_bill() else {
+            return;
+        };
         if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
             bill.set_note(text);
             bill.set_note_decorations(NoteDecorations::default());
         }
         self.note_reload = true;
+        self.persist();
         cx.notify();
     }
 
@@ -301,21 +446,23 @@ impl BillView {
     }
 }
 
+fn managed_or_relative_path(path: &str) -> PathBuf {
+    if let Ok(store) = AttachmentStore::default_store() {
+        let managed = store.stored_path(path);
+        if managed.is_file() {
+            return managed;
+        }
+    }
+    PathBuf::from(path)
+}
+
 fn bill_image(id: u64, path: &str) -> impl IntoElement {
-    div()
-        .id(("ocr-image", id))
-        .test_support()
-        .w_full()
-        .min_h_32()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            img(PathBuf::from(path))
-                .id(("ocr-image-src", id))
-                .w_full()
-                .object_fit(ObjectFit::Contain),
-        )
+    div().id(("ocr-image", id)).test_support().flex_1().child(
+        img(managed_or_relative_path(path))
+            .id(("ocr-image-src", id))
+            .size_full()
+            .object_fit(ObjectFit::Contain),
+    )
 }
 
 impl Render for BillView {
@@ -323,124 +470,60 @@ impl Render for BillView {
         if self.note_reload {
             self.note_reload = false;
             self.load_note_into_rte(window, cx);
-        } else {
-            self.flush_note_to_bill(cx);
-            if let Some(id) = self.selected_bill().map(|b| b.id().raw()) {
-                self.note.update(cx, |rte, cx| rte.set_instance_id(id, cx));
-            }
+        } else if let Some(id) = self.selected_bill().map(|b| b.id().raw()) {
+            self.note.update(cx, |rte, cx| rte.set_instance_id(id, cx));
         }
-        let slides: Vec<(u64, String)> = self
-            .workspace
-            .current_session()
-            .bills()
-            .iter()
-            .filter_map(|bill| bill.path().map(|path| (bill.id().raw(), path.to_string())))
-            .collect();
-        let show_carousel = session_shows_carousel(slides.len());
-        let loading = self
-            .selected_bill()
-            .map(|bill| bill.ocr().is_loading())
-            .unwrap_or(false);
         let selected = self
             .selected_bill()
-            .and_then(|bill| bill.path().map(|path| (bill.id().raw(), path.to_string())));
-        let this = cx.weak_entity();
+            .and_then(|bill| bill.path().map(|path| (bill.id().raw(), path.to_owned())));
 
         v_flex()
             .id("ocr-image-ui")
             .test_support()
             .size_full()
-            .gap_2()
-            .min_h_0()
+            .overflow_scroll()
             .child(
-                h_flex()
-                    .gap_2()
-                    // .child(
-                    //     Button::new("open-image-dialog")
-                    //         .primary()
-                    //         .label("Mở ảnh")
-                    //         .on_click({
-                    //             let this = this.clone();
-                    //             move |_, _, cx| {
-                    //                 let _ = this.update(cx, |view, cx| {
-                    //                     view.prompt_open_images(cx);
-                    //                 });
-                    //             }
-                    //         }),
-                    // )
-                    .child(
-                        div().id("ocr-attachment").test_support().child(
+                AttachmentGroup::new("image-attachments")
+                    .track_scroll(&self.attachment_scroll)
+                    .children(self.workspace.current_session().image_paths_with_id().map(
+                        |(bill_id, path)| {
+                            let path_buf = managed_or_relative_path(path);
+                            let name = self
+                                .workspace
+                                .current_session()
+                                .bill(bill_id)
+                                .and_then(Bill::display_name)
+                                .unwrap_or(path)
+                                .to_owned();
                             Attachment::new()
-                                .id("ocr-attachment-card")
-                                .media(
-                                    AttachmentMedia::new()
-                                        .child(Icon::new(IconName::Plus.solid())),
-                                )
-                                .content(
-                                    AttachmentContent::new().title(AttachmentTitle::new("Thêm ảnh")),
-                                )
-                                .on_click({
-                                    let this = this.clone();
-                                    move |_, _, cx| {
-                                        let _ = this.update(cx, |view, cx| {
-                                            view.prompt_open_images(cx);
-                                        });
-                                    }
-                                }),
-                        ),
+                                .id(("ocr-attachment-image", bill_id.raw()))
+                                .media(AttachmentMedia::new().src(path_buf))
+                                .content(AttachmentContent::new().title(AttachmentTitle::new(name)))
+                                .on_remove(cx.listener(move |this, _, _, cx| {
+                                    this.remove_bill(bill_id, cx);
+                                }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.select_bill(bill_id, cx);
+                                }))
+                        },
+                    ))
+                    .child(
+                        Attachment::new()
+                            .id("ocr-attachment-plus")
+                            .media(AttachmentMedia::new().child(Icon::new(IconName::Plus.solid())))
+                            .content(
+                                AttachmentContent::new().title(AttachmentTitle::new("Thêm ảnh")),
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.prompt_open_images(cx);
+                            })),
                     ),
             )
-            .child(
-                div()
-                    .id("ocr-image-scroll")
-                    .test_support()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .overflow_y_scrollbar()
-                    .map(|el| {
-                        let el = if show_carousel {
-                            el.child(
-                                div().id("ocr-carousel").test_support().w_full().child(
-                                    Carousel::new("ocr-carousel-root", &self.carousel)
-                                        .accessibility_label("Hóa đơn trong phiên")
-                                        .w_full()
-                                        .child(CarouselContent::new(&self.carousel).children(
-                                            slides.iter().enumerate().map(|(index, (id, path))| {
-                                                let name = std::path::Path::new(path)
-                                                    .file_name()
-                                                    .and_then(|n| n.to_str())
-                                                    .unwrap_or(path);
-                                                CarouselItem::new(
-                                                    ("ocr-carousel-item", *id),
-                                                    index,
-                                                    &self.carousel,
-                                                )
-                                                .child(Label::new(name.to_string()))
-                                            }),
-                                        ))
-                                        .child(CarouselPrevious::new(&self.carousel))
-                                        .child(CarouselNext::new(&self.carousel)),
-                                ),
-                            )
-                        } else {
-                            el
-                        };
-                        if let Some((id, path)) = selected {
-                            el.child(bill_image(id, &path))
-                        } else {
-                            el.child(Label::new("Chưa có ảnh"))
-                        }
-                    }),
-            )
-            .when(loading, |el| {
-                el.child(
-                    div()
-                        .id("ocr-shimmer")
-                        .test_support()
-                        .child(ShimmerText::new("Đang OCR…").id("ocr-shimmer-text")),
-                )
+            .child(if let Some((id, path)) = selected {
+                div().flex_1().child(bill_image(id, &path))
+            } else {
+                div().size_full().flex_1().child(Label::new("Chưa có ảnh"))
             })
-            .child(self.note.clone())
+            .child(div().flex_shrink_0().child(self.note.clone()))
     }
 }

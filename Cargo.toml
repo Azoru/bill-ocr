@@ -4,8 +4,10 @@ members = [
     "crates/app", "crates/app_assets",
     "crates/bills",
     "crates/components",
+    "crates/experiments",
     "crates/heroicons-cli",
     "crates/ocr",
+    "crates/ocr-cli",
     "crates/shared",
 ]
 
@@ -25,3 +27,15 @@ components = { path = "crates/components" }
 ocr = { path = "crates/ocr" }
 shared = { path = "crates/shared" }
 app_assets = { path = "crates/app_assets" }
+async-openai = { version = "0.43.0", features = ["chat-completion"] }
+base64 = "0.22"
+fastrand = "2"
+clap = { version = "4.6.10", features = ["derive"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+ndarray = "0.17.2"
+ort = { version = "2.0.0-rc.15", default-features = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+object_store = { version = "0.14.3", default-features = false, features = ["fs"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }

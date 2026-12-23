@@ -15,7 +15,10 @@ pub struct OcrResult {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransitionError {
-    Illegal { from: OcrJobState, attempted: &'static str },
+    Illegal {
+        from: OcrJobState,
+        attempted: &'static str,
+    },
 }
 
 #[derive(Clone, Debug)]

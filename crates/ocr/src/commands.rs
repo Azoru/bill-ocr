@@ -1,8 +1,11 @@
 use crate::model::{OcrJob, OcrResult, TransitionError};
 
-/// In-memory mock transitions. No network. Cancel is I3 — not here.
+// In-memory mock transitions. No network. Cancel is I3 — not here.
 
-pub fn start_loading(job: &mut OcrJob, source_path: impl Into<String>) -> Result<(), TransitionError> {
+pub fn start_loading(
+    job: &mut OcrJob,
+    source_path: impl Into<String>,
+) -> Result<(), TransitionError> {
     job.start_loading(source_path)
 }
 

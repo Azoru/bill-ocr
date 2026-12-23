@@ -2,18 +2,21 @@
 
 Project rules for **bill-ocr**: a GPUI Kit desktop app for Windows and macOS, currently Windows-first. Follow [GPUI Kit Coding Guides](https://gpui-kit.com/docs/coding-guides/) and this file. Prefer the nearest crate’s existing code over other UI frameworks.
 
-## Orchestration (coordinator + implementer)
+## Implementation and review workflow
 
-The session model **coordinates and reviews**. It does **not** write feature/task implementation code in the main thread.
+The session directly implements requested changes in the current repository checkout. Do not delegate implementation to subagents or other sessions, and do not split work into separate implementation lanes.
 
-- **Always** implement tasks via a **subagent** of type `implementer` (`.claude/agents/implementer.md`): model Sonnet 5.5, effort **high**. One agent, one task ID (or one coordinator-named tight group). Prompt must include task IDs, crate/file lane, and the relevant `docs/design.md` clauses.
-- Reason: keep the coordinator context free of implementation dump.
-- **Do not** spawn implementer for `blocked` tasks or design §12 gaps.
-- After each implementer returns: **review** the diff against `docs/design.md` and this file. If it diverges, spawn implementer again to fix **before** the next task. A task is whole only when: tests pass, **Clippy is clean**, design holds, then `docs/tasks.md` status → `done`.
-- **Never** mark `done` if unit tests did not pass (`cargo test` on touched crates) or if Clippy still reports errors on those crates.
-- After implementing **any** module/crate: always run `cargo clippy -p <crate> --all-targets -- -D warnings` (or the equivalent for every touched crate). **Fix every Clippy finding.** Implementation is not complete until Clippy exits 0 with `-D warnings`.
-- **Parallelism:** schedule independent **lanes** (different crates / non-overlapping files) in the same turn. Do not run two implementers on the same file. Lanes live in `docs/tasks.md` § Parallel lanes.
+- Before implementing any feature or bug fix, write the relevant tests first and stop for the user to review them. Do not write or modify production implementation code until the user explicitly approves proceeding after reviewing the tests.
+- After the user approves implementation, make the smallest necessary production changes in the current checkout and review the diff against `docs/design.md` and this file.
+- Always report what changed, including the files changed and the purpose of each change.
+- Never mark a task `done` if unit tests did not pass (`cargo test` on touched crates) or if Clippy still reports errors on those crates.
+- After implementing any module/crate, always run `cargo clippy -p <crate> --all-targets -- -D warnings` (or the equivalent for every touched crate). Fix every Clippy finding. Implementation is not complete until Clippy exits 0 with `-D warnings`.
 - After `done`, leave the task row marked `done` so progress is visible. Do not reopen without a new design change.
+
+## User-mandated workflow rules
+
+- **Never use a worktree** unless the user explicitly requests it. If a worktree appears necessary, stop and ask the user for permission before creating or entering one.
+- **Always write tests first and wait for user review before implementing.** For every feature or bug fix, create the relevant test(s) and stop for the user to review them. Do not write or modify production implementation code until the user explicitly approves proceeding after reviewing the tests.
 
 ## Project layout
 

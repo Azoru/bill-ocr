@@ -89,6 +89,7 @@ Cả ba cách:
 - Đơn vị danh sách / lịch sử: **session**, không phải từng bill lẻ.
 - Một session chứa **nhiều bill**.
 - Nhiều bill trong session: **Carousel**.
+- Carousel màn OCR phải giữ đúng mẫu bố cục đã xác minh: một hàng `h_flex` `w_full`/`items_center`/`gap_4` với ba slot `flex_1` bằng nhau; slot trước căn phải, slot nội dung chứa Carousel, slot sau căn trái. Chỉ một sai lệch nhỏ cũng có thể làm căn chỉnh UI sai hoàn toàn.
 
 ### Luồng OCR
 
@@ -270,8 +271,7 @@ Settings full-page: compose từ `app` hoặc capability riêng **khi** có đ�
 
 Không triển khai các mục này cho đến khi có chỉ định:
 
-1. Các bước cụ thể của **Stepper**
-2. Nội dung **StatusBar**
+1. Nội dung **StatusBar**
 3. Mục **menu bar**
 4. Mục **Sidebar** (chỉ có chỗ đặt, chưa có item)
 5. Schema bảng OCR / cột Excel / cách edit ô

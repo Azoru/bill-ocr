@@ -2,9 +2,18 @@ use std::path::Path;
 
 use ocr::start_loading;
 
+use crate::attachment_store::{AttachmentError, AttachmentStore};
 use crate::model::{BillId, BillWorkspace};
 
-/// Wave 4: jpeg, jpg, png only. HEIC is C5 / design §12.
+#[derive(Debug)]
+pub enum OpenBillError {
+    UnsupportedImage,
+    UnreadablePath,
+    Attachment(AttachmentError),
+    IdExhausted,
+}
+
+/// jpeg, jpg and png are currently supported by the local attachment pipeline.
 pub fn accepts_image_path(path: &str) -> bool {
     let ext = Path::new(path)
         .extension()
@@ -13,33 +22,80 @@ pub fn accepts_image_path(path: &str) -> bool {
     matches!(ext.as_deref(), Some("jpeg" | "jpg" | "png"))
 }
 
-pub fn session_shows_carousel(bill_count: usize) -> bool {
-    bill_count >= 2
+pub fn is_readable_image_path(path: &str) -> bool {
+    let path = Path::new(path);
+    let windows_absolute = path
+        .to_string_lossy()
+        .as_bytes()
+        .get(1)
+        .is_some_and(|separator| *separator == b':');
+    accepts_image_path(path.to_string_lossy().as_ref())
+        && (!path.is_absolute() && !windows_absolute || path.is_file())
 }
 
-/// Opens an accepted image into the current session and starts a mock OCR job.
-/// Unsupported extensions (including HEIC this wave) are refused with no extra error UI.
-pub fn open_bill(workspace: &mut BillWorkspace, path: impl Into<String>) -> Option<BillId> {
+pub fn try_open_bill(
+    workspace: &mut BillWorkspace,
+    path: impl Into<String>,
+) -> Result<BillId, OpenBillError> {
     let path = path.into();
     if !accepts_image_path(&path) {
-        tracing::debug!("image rejected: unsupported extension");
-        return None;
+        return Err(OpenBillError::UnsupportedImage);
     }
-    workspace.recent_mut().push(path.clone());
-    let id = workspace.current_session_mut().add_bill();
-    if let Some(bill) = workspace.current_session_mut().bill_mut(id) {
-        bill.set_path(path.clone());
-        let _ = start_loading(bill.ocr_mut(), path);
+    let source = Path::new(&path);
+    let (stored_path, display_name) = if source.is_file() {
+        let store = AttachmentStore::default_store().map_err(OpenBillError::Attachment)?;
+        let key = store
+            .store_file(source)
+            .map_err(OpenBillError::Attachment)?;
+        let display_name = source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&path)
+            .to_owned();
+        (key, display_name)
+    } else if source.is_absolute() {
+        return Err(OpenBillError::UnreadablePath);
+    } else {
+        // Relative paths are retained for deterministic mock/history fixtures. OS-selected paths
+        // are absolute and always pass through the managed attachment store above.
+        let display_name = source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&path)
+            .to_owned();
+        (path.clone(), display_name)
+    };
+
+    let id = workspace
+        .current_session_mut()
+        .add_bill()
+        .map_err(|_| OpenBillError::IdExhausted)?;
+    let bill = workspace
+        .current_session_mut()
+        .bill_mut(id)
+        .ok_or(OpenBillError::IdExhausted)?;
+    bill.set_path(stored_path.clone());
+    bill.set_display_name(display_name);
+    start_loading(bill.ocr_mut(), stored_path).map_err(|_| OpenBillError::IdExhausted)?;
+    workspace.recent_mut().push(path);
+    Ok(id)
+}
+
+/// Opens an accepted image. The legacy optional result is retained at this public boundary.
+pub fn open_bill(workspace: &mut BillWorkspace, path: impl Into<String>) -> Option<BillId> {
+    match try_open_bill(workspace, path) {
+        Ok(id) => Some(id),
+        Err(error) => {
+            tracing::debug!(?error, "image rejected");
+            None
+        }
     }
-    tracing::debug!(
-        bill_count = workspace.current_session().len(),
-        "bill opened for mock OCR"
-    );
-    Some(id)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::model::BillWorkspace;
 
@@ -71,7 +127,6 @@ mod tests {
         assert_eq!(session.bill(first).and_then(|b| b.path()), Some("a.jpg"));
         assert_eq!(session.bill(second).and_then(|b| b.path()), Some("b.png"));
         assert!(session.bill(first).unwrap().ocr().is_loading());
-        assert!(session_shows_carousel(session.len()));
     }
 
     #[test]
@@ -79,11 +134,20 @@ mod tests {
         let mut workspace = BillWorkspace::new();
         assert!(open_bill(&mut workspace, "phone.heic").is_none());
         assert!(workspace.current_session().is_empty());
-        assert!(!session_shows_carousel(workspace.current_session().len()));
     }
 
     #[test]
-    fn carousel_index_follows_open_order() {
+    fn unreadable_absolute_image_is_rejected() {
+        assert!(!is_readable_image_path(r"C:\\does-not-exist\\bill.png"));
+    }
+
+    #[test]
+    fn relative_mock_image_is_readable_for_tests() {
+        assert!(is_readable_image_path("bill.png"));
+    }
+
+    #[test]
+    fn bill_ids_follow_open_order() {
         let mut workspace = BillWorkspace::new();
         let a = open_bill(&mut workspace, "a.jpg").unwrap();
         let b = open_bill(&mut workspace, "b.jpeg").unwrap();
@@ -91,5 +155,27 @@ mod tests {
         assert_eq!(bills[0].id(), a);
         assert_eq!(bills[1].id(), b);
         assert_eq!(bills.iter().position(|bill| bill.id() == b), Some(1));
+    }
+
+    #[test]
+    fn try_open_bill_copies_existing_image_to_managed_root() {
+        let root = std::env::temp_dir().join(format!("bill-ocr-open-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("test root");
+        let source = root.join("receipt.jpg");
+        fs::write(&source, b"image bytes").expect("source image");
+
+        let mut workspace = BillWorkspace::new();
+        let id = try_open_bill(&mut workspace, source.to_string_lossy().into_owned())
+            .expect("open image");
+        let bill = workspace.current_session().bill(id).expect("opened bill");
+        let key = bill.path().expect("managed object key");
+        let store = AttachmentStore::default_store().expect("managed store");
+
+        assert!(!Path::new(key).is_absolute());
+        assert!(store.stored_path(key).is_file());
+        assert_eq!(bill.display_name(), Some("receipt.jpg"));
+
+        store.remove(key).expect("remove managed object");
+        fs::remove_dir_all(root).expect("cleanup");
     }
 }

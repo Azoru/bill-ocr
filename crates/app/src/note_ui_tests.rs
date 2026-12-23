@@ -1,9 +1,7 @@
 use crate::shell::{AppScreen, AppShell, open_app_window};
 use gpui_kit::base::Root;
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{
-    App, AppContext as _, MouseButton, TestAppContext, Window, init, px, size,
-};
+use gpui_kit::{App, AppContext as _, MouseButton, TestAppContext, Window, init, px, size};
 
 fn click_labeled(window: &mut Window, label: &str, cx: &mut App) {
     let pos = window.find_by_label(label).bounds().center();
@@ -44,12 +42,7 @@ fn note_editor_on_ocr_not_on_history(cx: &mut TestAppContext) {
         });
     });
     let bill_id = view.read_with(cx, |shell, cx| {
-        shell
-            .ocr_view()
-            .read(cx)
-            .selected_bill_id()
-            .unwrap()
-            .raw()
+        shell.ocr_view().read(cx).selected_bill_id().unwrap().raw()
     });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
