@@ -19,6 +19,7 @@ use crate::{document::OcrDocument, queue::RequestPermit};
 
 pub const DEEPINFRA_BASE_URL: &str = "https://api.deepinfra.com/v1/openai";
 pub const DEFAULT_DEEPINFRA_MODEL: &str = "Qwen/Qwen3-VL-235B-A22B-Instruct";
+pub const SUPPORTED_OCR_MODELS: &[(&str, &str)] = &[("Qwen/Qwen3-VL-235B-A22B-Instruct", DEFAULT_DEEPINFRA_MODEL), ("Qwen3-VL-30B-A3B-Instruct", "Qwen/Qwen3-VL-30B-A3B-Instruct")];
 pub const DEFAULT_DEEPINFRA_TEMPERATURE: f32 = 0.0;
 pub const DEFAULT_DEEPINFRA_RETRIES: usize = 3;
 pub const MIN_DEEPINFRA_TEMPERATURE: f32 = 0.0;
@@ -74,13 +75,26 @@ pub const DEFAULT_DEEPINFRA_HUMAN_PROMPT: &str = r#"Hãy đọc ảnh chứng t�
 
 Trước khi trích xuất, xác định kích thước pixel thật của ảnh và dùng chính kích thước đó cho `pages.width`/`pages.height`; không đổi tỷ lệ và không dùng bbox để sửa kích thước page. Quét toàn bộ text nhìn thấy trước, rồi trả lời `has_national_header` và `has_national_motto` là true hoặc false dựa trên bằng chứng; chỉ khi true mới điền chi tiết tương ứng, còn false phải để chi tiết là null. Tên tiêu đề, ngày phát hành, đơn vị phát hành, tên cột và cell chỉ được lấy từ text thực sự nhìn thấy và đọc được; không đặt tên tạm hoặc suy luận. Nếu bảng có khung nhưng text không đọc được, vẫn giữ columns, row_count, cells, bbox và merged spans. `rows` chỉ chứa dòng có nội dung và giữ `row_index`; dòng trống hoàn toàn không đưa vào `rows`, số dòng trống là `row_count - số dòng có nội dung`. Cell có chữ đọc được dùng wrapper compact gồm `value`, `confidence` và `bbox`; cell có chữ nhìn thấy nhưng khó đọc dùng `value: null`, confidence dưới 0.5 và bbox; cell trống trong một row có dữ liệu vẫn phải dùng `value: null`. Mỗi cell là một vùng độc lập: chỉ điền value khi text nằm trong chính bbox của cell đó; tuyệt đối không copy value, confidence hoặc bbox từ cell hàng/cột lân cận, từ tiêu đề hoặc từ quy luật nghiệp vụ. `confidence` là mức chắc chắn rằng toàn bộ value được đọc đúng từng ký tự từ chính vùng bbox của field hoặc cell đó, không phải mức độ phù hợp theo ngữ cảnh. Không dùng confidence để biểu thị mức phù hợp với tiêu đề cột, hàng lân cận, quy luật nghiệp vụ hoặc mức chắc chắn rằng cell nên có dữ liệu. Nếu chỉ chắc chắn một phần, có ký tự mờ, bị che hoặc phải suy luận từ ngữ cảnh, không được trả confidence cao; hãy để value là null và confidence dưới 0.5. Nếu value được suy ra từ cell khác hoặc từ quy luật bảng thì không được trả value. Diễn giải confidence: 0.95–1.00 nghĩa là tất cả ký tự rõ và đã được kiểm tra trực tiếp trong bbox; 0.80–0.94 nghĩa là phần lớn ký tự rõ, có một ít mờ nhưng vẫn đọc được trực tiếp; 0.50–0.79 nghĩa là còn nghi ngờ một hoặc nhiều ký tự nhưng value vẫn đọc được trực tiếp; 0.00–0.49 nghĩa là không đọc chắc chắn và value phải là null. Không có `source` hoặc text lồng bên trong. Cuối cùng phân loại footer vào đúng ba collection `key_value_pairs`, `signature_regions`, `text_regions`; `key_value_pairs` tối đa 10 cặp, không lặp hoặc chia nhỏ cùng một vùng. Trước khi trả JSON, tự kiểm tra bounds và sửa lại hệ tọa độ nếu cần để mọi bbox nằm trong page. Giữ nguyên văn bản tiếng Việt và chỉ ghi nhận những gì thực sự xuất hiện trong ảnh. Chỉ trả về JSON đúng theo schema. Định dạng output bắt buộc: chỉ trả về đúng một JSON object hợp lệ theo schema; JSON compact phải nằm trên một dòng duy nhất, không pretty-print, không xuống dòng, không tab và không thêm whitespace ngoài các chuỗi JSON; không trả về Markdown hoặc code fence, không thêm giải thích hoặc văn bản ngoài JSON. Không được chèn ký tự hoặc token nào trước hay sau JSON."#;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct DeepInfraConfig {
     api_key: String,
     model: String,
     temperature: f32,
     streaming: bool,
     retries: usize,
+}
+
+impl fmt::Debug for DeepInfraConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DeepInfraConfig")
+            .field("api_key", &"[REDACTED]")
+            .field("model", &self.model)
+            .field("temperature", &self.temperature)
+            .field("streaming", &self.streaming)
+            .field("retries", &self.retries)
+            .finish()
+    }
 }
 
 impl DeepInfraConfig {

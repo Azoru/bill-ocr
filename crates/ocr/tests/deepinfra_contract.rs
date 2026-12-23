@@ -1,4 +1,4 @@
-use ocr::{DEFAULT_DEEPINFRA_MODEL, DeepInfraConfig, DeepInfraError, OcrDocument, parse_document};
+use ocr::{DEFAULT_DEEPINFRA_MODEL, SUPPORTED_OCR_MODELS, DeepInfraConfig, DeepInfraError, OcrDocument, parse_document};
 
 fn minimal_document_json() -> &'static str {
     r#"{
@@ -41,6 +41,7 @@ fn default_deepinfra_config_uses_qwen_235b_and_zero_temperature() {
 
     assert_eq!(config.model(), DEFAULT_DEEPINFRA_MODEL);
     assert_eq!(config.model(), "Qwen/Qwen3-VL-235B-A22B-Instruct");
+    assert!(SUPPORTED_OCR_MODELS.contains(&DEFAULT_DEEPINFRA_MODEL));
     assert_eq!(config.temperature(), 0.0);
 }
 

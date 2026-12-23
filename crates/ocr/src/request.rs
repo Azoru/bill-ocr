@@ -1,4 +1,35 @@
-use std::time::Duration;
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
+
+static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RequestId(u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OcrRequest {
+    id: RequestId,
+    image_path: PathBuf,
+}
+
+impl OcrRequest {
+    pub fn new(image_path: impl Into<PathBuf>) -> Self {
+        Self {
+            id: RequestId(NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed)),
+            image_path: image_path.into(),
+        }
+    }
+
+    pub fn id(&self) -> RequestId {
+        self.id
+    }
+    pub fn image_path(&self) -> &Path {
+        &self.image_path
+    }
+}
 
 use crate::CancellationToken;
 
@@ -71,18 +102,18 @@ pub enum OcrRequestError {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OcrRequest {
+pub struct OcrProgress {
     state: OcrRequestState,
     current_step: OcrStepperStep,
 }
 
-impl Default for OcrRequest {
+impl Default for OcrProgress {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl OcrRequest {
+impl OcrProgress {
     pub const fn new() -> Self {
         Self {
             state: OcrRequestState::Preparing,
@@ -147,7 +178,7 @@ pub fn random_grammar_check_delay() -> Duration {
 }
 
 pub async fn run_grammar_check(
-    request: &mut OcrRequest,
+    request: &mut OcrProgress,
     delay: Duration,
     cancellation: &CancellationToken,
 ) -> Result<(), OcrRequestError> {
@@ -170,7 +201,7 @@ pub async fn run_grammar_check(
 }
 
 pub async fn run_grammar_check_with_random_delay(
-    request: &mut OcrRequest,
+    request: &mut OcrProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), OcrRequestError> {
     run_grammar_check(request, random_grammar_check_delay(), cancellation).await

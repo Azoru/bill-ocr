@@ -93,8 +93,8 @@ impl BillView {
     pub fn selected_ocr_view_state(&self) -> Option<(usize, bool, Option<String>)> {
         let bill = self.selected_bill()?;
         Some((
-            bill.ocr_request().current_step().index(),
-            bill.ocr_request().state() == ocr::OcrRequestState::Completed && bill.ocr().is_loaded(),
+            bill.ocr_progress().current_step().index(),
+            bill.ocr_progress().state() == ocr::OcrRequestState::Completed && bill.ocr().is_loaded(),
             bill.ocr().result().map(|result| result.text.clone()),
         ))
     }
@@ -135,7 +135,7 @@ impl BillView {
                 Ok(id) => {
                     if let Some(bill) = self.workspace.current_session_mut().bill_mut(id) {
                         let _ = bill
-                            .ocr_request_mut()
+                            .ocr_progress_mut()
                             .set_state(ocr::OcrRequestState::Queued);
                     }
                     self.workspace
@@ -172,7 +172,7 @@ impl BillView {
                     let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
                         return false;
                     };
-                    let request = bill.ocr_request_mut();
+                    let request = bill.ocr_progress_mut();
                     if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
                         return false;
                     }
@@ -192,7 +192,7 @@ impl BillView {
                     return;
                 };
                 if bill
-                    .ocr_request_mut()
+                    .ocr_progress_mut()
                     .set_state(ocr::OcrRequestState::Completed)
                     .is_ok()
                 {
@@ -218,7 +218,7 @@ impl BillView {
                     let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
                         return false;
                     };
-                    let request = bill.ocr_request_mut();
+                    let request = bill.ocr_progress_mut();
                     if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
                         return false;
                     }
@@ -241,7 +241,7 @@ impl BillView {
                     return;
                 };
                 if bill
-                    .ocr_request_mut()
+                    .ocr_progress_mut()
                     .set_state(ocr::OcrRequestState::Completed)
                     .is_ok()
                 {
@@ -267,7 +267,7 @@ impl BillView {
             return false;
         };
         let request_completed = bill
-            .ocr_request_mut()
+            .ocr_progress_mut()
             .set_state(ocr::OcrRequestState::Completed)
             .is_ok();
         let ok = request_completed
@@ -293,7 +293,7 @@ impl BillView {
             return false;
         };
         let request_failed = bill
-            .ocr_request_mut()
+            .ocr_progress_mut()
             .set_state(ocr::OcrRequestState::Failed)
             .is_ok();
         let ok = request_failed && ocr::fail(bill.ocr_mut(), "mock").is_ok();

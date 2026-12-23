@@ -1,4 +1,5 @@
 pub mod commands;
+mod config;
 pub mod deepinfra;
 pub mod document;
 pub mod model;
@@ -6,8 +7,9 @@ pub mod queue;
 pub mod request;
 
 pub use commands::{complete_loaded, fail, reset_idle, start_loading};
+pub use config::{OcrProvider, OcrSettings};
 pub use deepinfra::{
-    DEFAULT_DEEPINFRA_MODEL, DEFAULT_DEEPINFRA_SYSTEM_PROMPT, DeepInfraConfig, DeepInfraError,
+    DEFAULT_DEEPINFRA_MODEL, DEFAULT_DEEPINFRA_SYSTEM_PROMPT, SUPPORTED_OCR_MODELS, DeepInfraConfig, DeepInfraError,
     DeepInfraReport, parse_document, run_deepinfra, run_deepinfra_document,
     run_deepinfra_document_with_permit,
 };
@@ -20,8 +22,8 @@ pub use queue::{
     CancellationToken, OcrQueue, OcrQueueError, OcrTaskHandle, QueueConfig, RequestPermit,
 };
 pub use request::{
-    GRAMMAR_CHECK_MAX_DELAY, GRAMMAR_CHECK_MIN_DELAY, OcrRequest, OcrRequestError, OcrRequestState,
-    OcrStepperStep, random_grammar_check_delay, run_grammar_check,
+    GRAMMAR_CHECK_MAX_DELAY, GRAMMAR_CHECK_MIN_DELAY, OcrProgress, OcrRequest, OcrRequestError,
+    OcrRequestState, OcrStepperStep, RequestId, random_grammar_check_delay, run_grammar_check,
     run_grammar_check_with_random_delay,
 };
 

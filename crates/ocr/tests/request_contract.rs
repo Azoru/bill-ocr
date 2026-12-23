@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ocr::{CancellationToken, OcrRequest, OcrRequestState, OcrStepperStep, run_grammar_check};
+use ocr::{CancellationToken, OcrProgress, OcrRequestState, OcrStepperStep, run_grammar_check};
 
 #[test]
 fn grammar_checking_is_a_stepper_state_between_validation_and_completion() {
@@ -19,8 +19,8 @@ fn grammar_checking_is_a_stepper_state_between_validation_and_completion() {
     assert_eq!(OcrStepperStep::GrammarChecking.index(), 4);
 }
 
-fn request_at_validation() -> OcrRequest {
-    let mut request = OcrRequest::new();
+fn request_at_validation() -> OcrProgress {
+    let mut request = OcrProgress::new();
     request.set_state(OcrRequestState::Queued).unwrap();
     request.set_state(OcrRequestState::Analyzing).unwrap();
     request.set_state(OcrRequestState::Validating).unwrap();

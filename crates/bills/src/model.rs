@@ -1,4 +1,4 @@
-use ocr::{OcrJob, OcrRequest};
+use ocr::{OcrJob, OcrProgress};
 use shared::recent_items::RecentItems;
 
 use crate::note::NoteDecorations;
@@ -46,7 +46,7 @@ pub struct Bill {
     note: String,
     note_decorations: NoteDecorations,
     ocr: OcrJob,
-    ocr_request: OcrRequest,
+    ocr_progress: OcrProgress,
 }
 
 impl Bill {
@@ -58,7 +58,7 @@ impl Bill {
             note: String::new(),
             note_decorations: NoteDecorations::default(),
             ocr: OcrJob::default(),
-            ocr_request: OcrRequest::default(),
+            ocr_progress: OcrProgress::default(),
         }
     }
 
@@ -108,16 +108,16 @@ impl Bill {
             note: crate::note::replace_note(&note),
             note_decorations,
             ocr: OcrJob::default(),
-            ocr_request: OcrRequest::default(),
+            ocr_progress: OcrProgress::default(),
         }
     }
 
-    pub fn ocr_request(&self) -> &OcrRequest {
-        &self.ocr_request
+    pub fn ocr_progress(&self) -> &OcrProgress {
+        &self.ocr_progress
     }
 
-    pub fn ocr_request_mut(&mut self) -> &mut OcrRequest {
-        &mut self.ocr_request
+    pub fn ocr_progress_mut(&mut self) -> &mut OcrProgress {
+        &mut self.ocr_progress
     }
 
     /// Store note text, refusing characters past 1000 (§4.1).
