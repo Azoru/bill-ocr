@@ -162,8 +162,15 @@ Thành phần catalog: **List** / **VirtualList** (list), **Table** / **DataTabl
 - Nút bánh răng, **dưới cùng bên trái của Sidebar**.
 - Trong settings người dùng chọn **mật độ**: compact và thoáng; **mặc định thoáng**.
 - Theme: sáng, tối, **auto theo system**.
+- Một controller sống suốt vòng đời app quản lý snapshot **đã áp dụng** và một **bản nháp chung** cho tất cả trang. Chuyển trang không reset bản nháp; sửa field chưa đổi theme, mật độ hoặc cấu hình đang áp dụng.
+- Một nút **Apply** chung validate toàn bộ bản nháp, lưu thành công rồi mới publish snapshot mới. Khi đang tải/lưu, khóa field và Apply; Apply không có thay đổi không ghi lại dữ liệu. Lỗi lưu giữ snapshot cũ và bản nháp để thử lại.
+- Trang **OCR**: DeepInfra; OpenRouter hiển thị nhưng disabled. Các field: model hỗ trợ, API key được che, concurrency và requests/phút là số nguyên dương. Chưa nối API OCR thật hoặc runtime `OcrService`; preview/mock và timer mô phỏng không đổi.
+- Theme, mật độ và các tùy chọn OCR không nhạy cảm lưu trong `settings.json` version 1 ở thư mục cấu hình của OS, chỉ ghi khi Apply. Ghi file tạm cùng thư mục, flush/sync rồi replace, không xóa file đích trước.
+- API key lưu trong **macOS Keychain / Windows Credential Manager**; JSON chỉ chứa credential reference, không chứa key. Không nạp key cũ vào textbox; để trống nghĩa giữ key hiện tại. Thay key dùng reference mới, commit file rồi dọn key cũ; lỗi cleanup sau commit là warning. Không có fallback plaintext hoặc bảo đảm transaction nguyên khối giữa file và credential store.
+- Startup load chạy nền một lần. Defaults tạm trong lúc loading không được ghi đè cấu hình hỏng: file lỗi/khác version khóa Apply và báo lỗi. Credential thiếu/khóa vẫn cho đọc và lưu tùy chọn không thay key, với trạng thái missing/unavailable rõ ràng.
+- Migration: chỉ đọc `ocr.json` version 1 khi chưa có `settings.json`, ghép appearance defaults và giữ credential reference. Chỉ ghi schema mới khi Apply; không xóa file cũ. File mới hỏng không fallback âm thầm sang file cũ.
 
-**Các mục settings khác (API, đường dẫn, SQLite, i18n, …): chưa chỉ định.** Không suy ra form field.
+**Đường dẫn, SQLite, i18n và các mục settings khác: chưa chỉ định.** Không suy ra thêm form field.
 
 **Form** (component): không dùng cho luồng đã mô tả; không gắn Form vào OCR/lịch sử khi chưa có field list.
 
