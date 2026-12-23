@@ -1,6 +1,5 @@
-use crate::appearance::{
-    ThemePreference, appearance, appearance_settings, apply_theme, ensure_appearance,
-};
+use crate::appearance::{ThemePreference, appearance, apply_theme};
+use crate::settings::{ApplySettings, initialize_settings, settings_controller};
 use app_assets::IconName;
 use bills::{BillView, BillViewEvent, HistoryView};
 use gpui_kit::base::TestSupportExt as _;
@@ -40,12 +39,13 @@ pub struct AppShell {
     screen: AppScreen,
     ocr: Entity<BillView>,
     history: Entity<HistoryView>,
+    settings_focus: FocusHandle,
     appearance_sub: Option<Subscription>,
 }
 
 impl AppShell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        ensure_appearance(cx);
+        initialize_settings(window, cx);
         let ocr = cx.new(|cx| BillView::new(window, cx));
         let notification_window = window.window_handle();
         let _ = cx.subscribe(&ocr, move |_shell, _view, event: &BillViewEvent, cx| {
@@ -65,6 +65,7 @@ impl AppShell {
             screen: AppScreen::Ocr,
             ocr,
             history: cx.new(|cx| HistoryView::new(window, cx)),
+            settings_focus: cx.focus_handle(),
             appearance_sub: None,
         }
     }
@@ -149,6 +150,12 @@ impl Render for AppShell {
         let density_size = appearance(cx).density.size();
 
         div()
+            .track_focus(&self.settings_focus)
+            .on_action(cx.listener(|this, _: &ApplySettings, window, cx| {
+                if this.screen == AppScreen::Settings {
+                    settings_controller(cx).update(cx, |settings, cx| settings.apply(window, cx));
+                }
+            }))
             .flex()
             .flex_col()
             .size_full()
@@ -336,7 +343,9 @@ fn settings_page(cx: &App) -> AnyElement {
         .id("screen-settings")
         .test_support()
         .size_full()
-        .child(appearance_settings(cx))
+        .min_h_0()
+        .min_w_0()
+        .child(crate::settings::settings_page(cx))
         .into_any_element()
 }
 
@@ -370,7 +379,11 @@ mod tests {
     };
 
     fn click_labeled(window: &mut Window, label: &str, cx: &mut App) {
-        let pos = window.find_by_label(label).bounds().center();
+        let pos = window
+            .within("app-sidebar")
+            .find_by_label(label)
+            .bounds()
+            .center();
         window.pointer_move(pos, None, cx);
         window.pointer_down(pos, MouseButton::Left, cx);
         window.pointer_up(pos, MouseButton::Left, cx);

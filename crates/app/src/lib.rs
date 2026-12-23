@@ -1,5 +1,8 @@
 mod appearance;
 mod notify;
+mod ocr_settings;
+mod settings;
+mod settings_store;
 mod shell;
 
 pub use appearance::{AppAppearance, Density, ThemePreference};
@@ -16,3 +19,5 @@ pub use shell::{
 mod note_ui_tests;
 #[cfg(test)]
 mod notify_ui_tests;
+#[cfg(test)]
+mod ocr_settings_tests;

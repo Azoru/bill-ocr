@@ -1,13 +1,17 @@
 use app_assets::IconName;
 use gpui_kit::component::{
-    Sizable as _, Size, Theme, ThemeMode,
-    setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
+    Size, Theme, ThemeMode,
+    setting::{SettingField, SettingGroup, SettingItem, SettingPage},
 };
-use gpui_kit::{App, AppContext as _, Global, IntoElement, SharedString, WindowAppearance};
+use gpui_kit::{App, AppContext as _, SharedString, WindowAppearance};
+use serde::{Deserialize, Serialize};
+
+use crate::settings::settings_controller;
 
 /// Theme the user picks in Settings (B1). Kit `ThemeMode` is only light/dark;
 /// Auto follows the window's system appearance.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ThemePreference {
     Light,
     Dark,
@@ -52,7 +56,8 @@ impl ThemePreference {
 }
 
 /// Compact vs thoáng (B2). Default thoáng.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Density {
     Compact,
     #[default]
@@ -91,124 +96,115 @@ impl Density {
     }
 }
 
-/// In-memory appearance (no SQLite).
+/// Read-only appearance projection of the central applied settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AppAppearance {
     pub theme: ThemePreference,
     pub density: Density,
 }
 
-impl Global for AppAppearance {}
-
-pub fn ensure_appearance(cx: &mut App) {
-    if !cx.has_global::<AppAppearance>() {
-        cx.set_global(AppAppearance::default());
+pub fn appearance(cx: &App) -> AppAppearance {
+    let active = crate::settings::AppSettings::global(cx);
+    AppAppearance {
+        theme: active.theme(),
+        density: active.density(),
     }
 }
 
-pub fn appearance(cx: &App) -> AppAppearance {
-    cx.try_global::<AppAppearance>()
-        .copied()
-        .unwrap_or_default()
-}
-
 pub fn apply_theme(cx: &mut App) {
-    ensure_appearance(cx);
     let pref = appearance(cx).theme;
     match pref {
         ThemePreference::Light => Theme::change(ThemeMode::Light, None, cx),
         ThemePreference::Dark => Theme::change(ThemeMode::Dark, None, cx),
         ThemePreference::Auto => {
-            let handle = cx.windows().first().copied();
-            if let Some(handle) = handle {
+            if let Some(handle) = cx.windows().first().copied() {
                 let _ = cx.update_window(handle, |_, window, cx| {
                     Theme::change(ThemeMode::from(window.appearance()), Some(window), cx);
                 });
-            } else {
-                Theme::change(ThemeMode::Light, None, cx);
             }
         }
     }
 }
 
-pub fn set_theme_preference(pref: ThemePreference, cx: &mut App) {
-    ensure_appearance(cx);
-    cx.global_mut::<AppAppearance>().theme = pref;
-    apply_theme(cx);
-}
-
-pub fn set_density(density: Density, cx: &mut App) {
-    ensure_appearance(cx);
-    cx.global_mut::<AppAppearance>().density = density;
-    cx.refresh_windows();
-}
-
-/// Full-page Settings (H1–H3). Theme and density only.
-pub fn appearance_settings(cx: &App) -> impl IntoElement {
-    let density = appearance(cx).density;
-    Settings::new("app-settings-view")
-        .searchable(false)
-        .with_size(density.size())
-        .page(
-            SettingPage::new("Giao diện")
-                .icon(IconName::Cog6Tooth.solid())
-                .default_open(true)
-                .resettable(false)
-                .group(
-                    SettingGroup::new().title("Chủ đề").item(
-                        SettingItem::new(
-                            "Chủ đề",
-                            SettingField::dropdown(
-                                ThemePreference::ALL
-                                    .iter()
-                                    .map(|m| {
-                                        (
-                                            SharedString::from(m.value_key()),
-                                            SharedString::from(m.label_vi()),
-                                        )
-                                    })
-                                    .collect(),
-                                |cx| SharedString::from(appearance(cx).theme.value_key()),
-                                |value, cx| {
-                                    set_theme_preference(
-                                        ThemePreference::from_value_key(value.as_ref()),
-                                        cx,
-                                    );
-                                },
+pub(crate) fn page(cx: &App) -> SettingPage {
+    let disabled = settings_controller(cx).read(cx).disabled();
+    SettingPage::new("Giao diện")
+        .icon(IconName::Cog6Tooth.solid())
+        .default_open(true)
+        .resettable(false)
+        .group(
+            SettingGroup::new().title("Chủ đề").item(
+                SettingItem::new(
+                    "Chủ đề",
+                    SettingField::dropdown(
+                        ThemePreference::ALL
+                            .iter()
+                            .map(|value| {
+                                (
+                                    SharedString::from(value.value_key()),
+                                    SharedString::from(value.label_vi()),
+                                )
+                            })
+                            .collect(),
+                        |cx| {
+                            SharedString::from(
+                                settings_controller(cx).read(cx).draft().theme().value_key(),
                             )
-                            .default_value(SharedString::from(
-                                ThemePreference::default().value_key(),
-                            )),
-                        )
-                        .id("setting-theme")
-                        .keywords(["sáng", "tối", "auto", "hệ thống"]),
+                        },
+                        |value: SharedString, cx| {
+                            settings_controller(cx).update(cx, |this, cx| {
+                                this.edit(
+                                    |draft| {
+                                        draft.set_theme(ThemePreference::from_value_key(&value))
+                                    },
+                                    cx,
+                                )
+                            });
+                        },
                     ),
                 )
-                .group(
-                    SettingGroup::new().title("Mật độ").item(
-                        SettingItem::new(
-                            "Mật độ",
-                            SettingField::dropdown(
-                                Density::ALL
-                                    .iter()
-                                    .map(|d| {
-                                        (
-                                            SharedString::from(d.value_key()),
-                                            SharedString::from(d.label_vi()),
-                                        )
-                                    })
-                                    .collect(),
-                                |cx| SharedString::from(appearance(cx).density.value_key()),
-                                |value, cx| {
-                                    set_density(Density::from_value_key(value.as_ref()), cx);
-                                },
+                .id("setting-theme")
+                .disabled(disabled)
+                .keywords(["sáng", "tối", "auto", "hệ thống"]),
+            ),
+        )
+        .group(
+            SettingGroup::new().title("Mật độ").item(
+                SettingItem::new(
+                    "Mật độ",
+                    SettingField::dropdown(
+                        Density::ALL
+                            .iter()
+                            .map(|value| {
+                                (
+                                    SharedString::from(value.value_key()),
+                                    SharedString::from(value.label_vi()),
+                                )
+                            })
+                            .collect(),
+                        |cx| {
+                            SharedString::from(
+                                settings_controller(cx)
+                                    .read(cx)
+                                    .draft()
+                                    .density()
+                                    .value_key(),
                             )
-                            .default_value(SharedString::from(Density::default().value_key())),
-                        )
-                        .id("setting-density")
-                        .keywords(["compact", "thoáng"]),
+                        },
+                        |value: SharedString, cx| {
+                            settings_controller(cx).update(cx, |this, cx| {
+                                this.edit(
+                                    |draft| draft.set_density(Density::from_value_key(&value)),
+                                    cx,
+                                )
+                            });
+                        },
                     ),
-                ),
+                )
+                .id("setting-density")
+                .disabled(disabled)
+                .keywords(["compact", "thoáng"]),
+            ),
         )
 }
 
