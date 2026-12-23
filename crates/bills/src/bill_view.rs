@@ -154,7 +154,7 @@ impl BillView {
         }
         if added > 0 {
             self.attachment_scroll
-                .scroll_to_item(self.workspace.current_session().len());
+                .scroll_to_item(self.workspace.current_session().len() + 1);
             self.note_reload = true;
             self.persist();
             cx.notify();
@@ -173,9 +173,9 @@ impl BillView {
                         return false;
                     };
                     let request = bill.ocr_request_mut();
-                    let Ok(()) = request.set_state(ocr::OcrRequestState::Analyzing) else {
+                    if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
                         return false;
-                    };
+                    }
                     let _ = request.set_state(ocr::OcrRequestState::Validating);
                     let _ = request.set_state(ocr::OcrRequestState::GrammarChecking);
                     cx.notify();
@@ -208,6 +208,55 @@ impl BillView {
             });
         })
         .detach();
+    }
+
+    fn start_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
+        let delay = ocr::random_grammar_check_delay();
+        cx.spawn(async move |this, cx| {
+            let can_continue = this
+                .update(cx, |this, cx| {
+                    let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
+                        return false;
+                    };
+                    let request = bill.ocr_request_mut();
+                    if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
+                        return false;
+                    }
+
+
+
+                    let _ = request.set_state(ocr::OcrRequestState::Validating);
+                    let _ = request.set_state(ocr::OcrRequestState::GrammarChecking);
+                    cx.notify();
+                    true
+                })
+                .unwrap_or(false);
+            if !can_continue {
+                return;
+            }
+
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
+                    return;
+                };
+                if bill
+                    .ocr_request_mut()
+                    .set_state(ocr::OcrRequestState::Completed)
+                    .is_ok()
+                {
+                    let _ = ocr::complete_loaded(
+                        bill.ocr_mut(),
+                        ocr::OcrResult {
+                            text: "mock".into(),
+                        },
+                    );
+                    this.persist();
+                    cx.notify();
+                }
+            });
+        })
+            .detach();
     }
 
     pub fn complete_selected_mock_ocr(&mut self, cx: &mut Context<Self>) -> bool {

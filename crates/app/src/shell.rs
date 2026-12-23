@@ -4,7 +4,7 @@ use crate::appearance::{
 use app_assets::IconName;
 use bills::{BillView, BillViewEvent, HistoryView};
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::{Icon, WindowExt as _};
 use gpui_kit::component::{
     Selectable as _, Sizable as _, Theme, ThemeMode, TitleBar,
     button::{Button, ButtonVariants as _},
@@ -215,8 +215,8 @@ impl Render for AppShell {
                             .id("app-page")
                             .flex()
                             .flex_1()
-                            .min_w_0()
-                            .min_h_0()
+                            // .min_w_0()
+                            // .min_h_0()
                             .child(match screen {
                                 AppScreen::Ocr => ocr_page(self.ocr.clone(), cx),
                                 AppScreen::History => history_page(self.history.clone()),
@@ -235,33 +235,63 @@ fn ocr_result_view(ocr: Entity<BillView>, cx: &App) -> impl IntoElement {
     });
 
     v_flex()
+        // .bg(gpui::green())
         .id("ocr-result-view")
         .test_support()
         .size_full()
-        .child(
-            step.map(|step| {
-                Stepper::new("ocr-result-stepper")
-                    .selected_index(step)
-                    .items([
-                        StepperItem::new().child("Chuẩn bị ảnh"),
-                        StepperItem::new().child("Xếp hàng"),
-                        StepperItem::new().child("Phân tích ảnh"),
-                        StepperItem::new().child("Kiểm tra kết quả"),
-                        StepperItem::new().child("Kiểm tra ngữ pháp"),
-                        StepperItem::new().child("Hoàn tất"),
-                    ])
-            })
-            .unwrap_or_else(|| Stepper::new("ocr-result-stepper").items([])),
-        )
+        .justify_start()
+        .items_center()
         .when(completed, |this| {
             this.child(
                 div()
                     .id("ocr-result-content")
                     .test_support()
+                    .flex_shrink_0()
                     .child(Label::new(text.unwrap_or_default())),
             )
         })
-        .when(!completed, |this| this.child(Label::new("Đang xử lý OCR")))
+        .when(!completed, |this| this.child(
+            if let Some(step) = step {
+                h_flex()
+                    .size_full()
+                    .justify_center()
+                    .items_center()
+                    .child(div().w_1_2().h_full().flex_shrink_0())
+                    .child(
+                        Stepper::new("ocr-result-stepper")
+                            .vertical()
+                            .large()
+                            .disabled(true)
+                            .selected_index(step)
+                            .items([
+                                StepperItem::new()
+                                    .pb_6()
+                                    .child(v_flex().child("Chuẩn bị ảnh")),
+                                StepperItem::new()
+                                    .pb_6()
+                                    .child(v_flex().child("Xếp hàng")),
+                                StepperItem::new()
+                                    .pb_6()
+                                    .child(v_flex().child("Phân tích ảnh")),
+                                StepperItem::new()
+                                    .pb_6()
+                                    .child(v_flex().child("Kiểm tra kết quả")),
+                                StepperItem::new()
+                                    .pb_6()
+                                    .child(v_flex().child("Kiểm tra ngữ pháp")),
+                                StepperItem::new()
+                                    .pb_6()
+                                    .child(v_flex().child("Hoàn tất")),
+                            ])
+                    )
+            } else {
+                h_flex()
+                    .size_full()
+                    .justify_center()
+                    .items_center()
+                    .child(Icon::new(IconName::Document.outline()).large())
+            }
+        ))
 }
 
 fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
@@ -272,8 +302,8 @@ fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
                     .id("ocr-image-pane")
                     .test_support()
                     .size_full()
-                    .min_w_0()
-                    .min_h_0()
+                    // .min_w_0()
+                    // .min_h_0()
                     .p_4()
                     .child(ocr.clone()),
             ),
@@ -284,7 +314,6 @@ fn ocr_page(ocr: Entity<BillView>, cx: &App) -> AnyElement {
                     .id("ocr-preview-pane")
                     .test_support()
                     .size_full()
-                    .min_w_0()
                     .p_4()
                     .child(ocr_result_view(ocr.clone(), cx)),
             ),
