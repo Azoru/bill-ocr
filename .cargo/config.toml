@@ -1,7 +1,0 @@
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
-
-[env]
-RUST_LOG = "info,components=debug"
-WORKSPACE_ASSETS_DIR = { value = "assets", relative = true }
-DEEPINFRA_API_KEY="sk-di-lQXc8dW1xE0YeWnHfICXxsl7Z3FmsCj6"
