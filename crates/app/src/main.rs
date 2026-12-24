@@ -2,12 +2,10 @@
 //!
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 mod logging;
-
 use bill_ocr::open_app_window;
 use gpui_kit::*;
 
 use app_assets::AppAssets;
-
 // Hàm `main` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
 // Usage: gọi `main` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
 // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.

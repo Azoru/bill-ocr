@@ -1,0 +1,9 @@
+[package]
+name = "services"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+ocr.workspace = true
+settings.workspace = true

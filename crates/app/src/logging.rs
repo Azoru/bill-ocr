@@ -408,7 +408,7 @@ impl LogLayer {
 fn project_module(module: &str) -> bool {
     matches!(
         module.split("::").next(),
-        Some("bill_ocr" | "bills" | "components" | "ocr" | "shared" | "app_assets")
+        Some("bill_ocr" | "bills" | "components" | "ocr" | "models" | "app_assets")
     )
 }
 
@@ -1262,7 +1262,7 @@ mod tests {
             "components",
             "components::rte",
             "ocr",
-            "shared",
+            "models",
             "app_assets",
         ] {
             assert!(project_module(name));

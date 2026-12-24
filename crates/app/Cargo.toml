@@ -14,17 +14,10 @@ chrono.workspace = true
 zip.workspace = true
 regex = "1"
 ocr.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-directories = "6"
-tempfile = "3"
-uuid = { version = "1", features = ["v4"] }
+#serde.workspace = true
+#serde_json.workspace = true
+settings.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies.tempfile]
 version = "3"

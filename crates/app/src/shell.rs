@@ -3,6 +3,7 @@
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use crate::appearance::{ThemePreference, appearance, apply_theme};
 use crate::settings::{ApplySettings, initialize_settings, settings_controller};
+use crate::services::{initialize_services};
 use app_assets::IconName;
 use bills::{BillView, BillViewEvent, HistoryView};
 use gpui_kit::base::TestSupportExt as _;
@@ -53,6 +54,7 @@ impl AppShell {
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         initialize_settings(window, cx);
+        initialize_services(window, cx);
         let ocr = cx.new(|cx| BillView::new(window, cx));
         let notification_window = window.window_handle();
         let _ = cx.subscribe(&ocr, move |_shell, _view, event: &BillViewEvent, cx| {

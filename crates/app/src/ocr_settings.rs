@@ -31,7 +31,7 @@ pub(crate) fn page(cx: &App) -> SettingPage {
     let controller = entity.read(cx);
     let disabled = controller.disabled();
     SettingPage::new("OCR")
-        .resettable(false)
+        .resettable(true)
         .description("Provider và giới hạn OCR — chưa kết nối API thật")
         .group(
             SettingGroup::new()
@@ -63,7 +63,7 @@ pub(crate) fn page(cx: &App) -> SettingPage {
                                     this.edit(|draft| draft.set_model(&value), cx)
                                 });
                             },
-                        ),
+                        ).default_value(SharedString::from(SUPPORTED_OCR_MODELS[0].0)),
                     )
                     .disabled(disabled),
                 )
@@ -77,7 +77,6 @@ pub(crate) fn page(cx: &App) -> SettingPage {
                                         .read(cx)
                                         .draft()
                                         .api_key_display()
-                                        .to_owned(),
                                 )
                             },
                             |value: SharedString, cx| {

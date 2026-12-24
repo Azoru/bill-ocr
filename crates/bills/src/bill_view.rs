@@ -16,6 +16,9 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::*;
+use ocr::{run_deepinfra_document_with_permit, OcrRequest, DeepInfraConfig};
+use services::Services;
+use settings::{settings_store, AppSettings};
 
 use crate::attachment_store::AttachmentStore;
 use crate::commands::{is_readable_image_path, try_open_bill};
@@ -200,7 +203,8 @@ impl BillView {
             self.persist();
             cx.notify();
             for id in opened_ids {
-                self.start_mock_ocr(id, cx);
+                // self.start_mock_ocr(id, cx);
+                self.start_ocr(id, cx);
             }
         }
     }
@@ -208,7 +212,59 @@ impl BillView {
     // Hàm `start_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     // Usage: gọi `start_mock_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    fn start_mock_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
+    // fn start_mock_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
+    //     let delay = ocr::random_grammar_check_delay();
+    //     cx.spawn(async move |this, cx| {
+    //         let can_continue = this
+    //             .update(cx, |this, cx| {
+    //                 let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
+    //                     return false;
+    //                 };
+    //                 let request = bill.ocr_progress_mut();
+    //                 if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
+    //                     return false;
+    //                 }
+    //
+    //
+    //
+    //                 let _ = request.set_state(ocr::OcrRequestState::Validating);
+    //                 let _ = request.set_state(ocr::OcrRequestState::GrammarChecking);
+    //                 cx.notify();
+    //                 true
+    //             })
+    //             .unwrap_or(false);
+    //         if !can_continue {
+    //             return;
+    //         }
+    //
+    //         cx.background_executor().timer(delay).await;
+    //         let _ = this.update(cx, |this, cx| {
+    //             let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
+    //                 return;
+    //             };
+    //             if bill
+    //                 .ocr_progress_mut()
+    //                 .set_state(ocr::OcrRequestState::Completed)
+    //                 .is_ok()
+    //             {
+    //                 let _ = ocr::complete_loaded(
+    //                     bill.ocr_mut(),
+    //                     ocr::OcrResult {
+    //                         text: "mock".into(),
+    //                     },
+    //                 );
+    //                 this.persist();
+    //                 cx.notify();
+    //             }
+    //         });
+    //     })
+    //     .detach();
+    // }
+
+    // Hàm `start_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `start_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    fn start_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
         let delay = ocr::random_grammar_check_delay();
         cx.spawn(async move |this, cx| {
             let can_continue = this
@@ -216,12 +272,38 @@ impl BillView {
                     let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
                         return false;
                     };
-                    let request = bill.ocr_progress_mut();
-                    if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
+
+                    let Some(image_path) = bill.path() else {
+                        return false;
+                    };
+                    let image_path = PathBuf::from(image_path);
+
+                    let progress = bill.ocr_progress_mut();
+                    if progress.set_state(ocr::OcrRequestState::Analyzing).is_err() {
                         return false;
                     }
-                    let _ = request.set_state(ocr::OcrRequestState::Validating);
-                    let _ = request.set_state(ocr::OcrRequestState::GrammarChecking);
+
+                    let store = settings_store(cx);
+                    let Ok(api_key) = store.credential_service().resolve_api_key() else {
+                        return false;
+                    };
+                    let Ok(config) = DeepInfraConfig::new(api_key) else {
+                        return false;
+                    };
+
+                    let Some(services) = cx.try_global::<Services>()  else {
+                        tracing::error!("Ứng dụng chưa khởi tạo services hoặc việc khởi tạo service thất bại");
+                        return false;
+                    };
+
+                    let queue = services.ocr().read(cx).queue();
+
+                    let handle = queue.submit(move |_, permit| async move {
+                        run_deepinfra_document_with_permit( &config, &image_path, &permit).await
+                    });
+
+                    let _ = progress.set_state(ocr::OcrRequestState::Validating);
+                    let _ = progress.set_state(ocr::OcrRequestState::GrammarChecking);
                     cx.notify();
                     true
                 })
@@ -252,58 +334,6 @@ impl BillView {
             });
         })
         .detach();
-    }
-
-    // Hàm `start_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
-    // Usage: gọi `start_ocr` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
-    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    fn start_ocr(&mut self, id: BillId, cx: &mut Context<Self>) {
-        let delay = ocr::random_grammar_check_delay();
-        cx.spawn(async move |this, cx| {
-            let can_continue = this
-                .update(cx, |this, cx| {
-                    let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
-                        return false;
-                    };
-                    let request = bill.ocr_progress_mut();
-                    if request.set_state(ocr::OcrRequestState::Analyzing).is_err() {
-                        return false;
-                    }
-
-
-
-                    let _ = request.set_state(ocr::OcrRequestState::Validating);
-                    let _ = request.set_state(ocr::OcrRequestState::GrammarChecking);
-                    cx.notify();
-                    true
-                })
-                .unwrap_or(false);
-            if !can_continue {
-                return;
-            }
-
-            cx.background_executor().timer(delay).await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(bill) = this.workspace.current_session_mut().bill_mut(id) else {
-                    return;
-                };
-                if bill
-                    .ocr_progress_mut()
-                    .set_state(ocr::OcrRequestState::Completed)
-                    .is_ok()
-                {
-                    let _ = ocr::complete_loaded(
-                        bill.ocr_mut(),
-                        ocr::OcrResult {
-                            text: "mock".into(),
-                        },
-                    );
-                    this.persist();
-                    cx.notify();
-                }
-            });
-        })
-            .detach();
     }
 
     /// Hàm `complete_selected_mock_ocr` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.

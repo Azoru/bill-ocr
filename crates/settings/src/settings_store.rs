@@ -1,7 +1,7 @@
 //! Persistence cho settings trên đĩa và credential store của hệ điều hành. Crate liên quan: `app`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
 //!
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
-use std::{fmt, fs, io::Write, path::PathBuf, sync::Arc};
+use std::{fmt, fs, io::Write, path::PathBuf, sync::Arc, sync::Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,14 +11,15 @@ use crate::settings::AppSettings;
 /// Usage: tạo một variant của `CredentialError` rồi dùng `match`/helper method để xử lý từng trường hợp.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CredentialError {
+pub enum CredentialError {
+    Missing,
     Unavailable,
 }
 
 /// Trait `CredentialStore` định nghĩa hợp đồng hành vi để các kiểu liên quan có thể được dùng thông qua cùng một interface.
 /// Usage: implement `CredentialStore` cho kiểu cần tích hợp, sau đó truyền kiểu đó vào API yêu cầu contract này.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-pub(crate) trait CredentialStore: Send + Sync {
+pub trait CredentialStore: Send + Sync {
     // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
@@ -39,7 +40,7 @@ pub(crate) trait CredentialStore: Send + Sync {
 struct SystemCredentials;
 
 // Khối `impl` liên kết hành vi của `SystemCredentials` với các trait hoặc method được khai báo bên trong.
-#[cfg(all(not(test), any(target_os = "macos", target_os = "windows")))]
+// #[cfg(all(not(test), any(target_os = "macos", target_os = "windows")))]
 impl CredentialStore for SystemCredentials {
     // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
@@ -76,27 +77,27 @@ impl CredentialStore for SystemCredentials {
 }
 
 // Khối `impl` liên kết hành vi của `SystemCredentials` với các trait hoặc method được khai báo bên trong.
-#[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
-impl CredentialStore for SystemCredentials {
-    // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
-    // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
-    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    fn get(&self, _: &str) -> Result<Option<String>, CredentialError> {
-        Err(CredentialError::Unavailable)
-    }
-    // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
-    // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
-    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    fn put(&self, _: &str, _: &str) -> Result<(), CredentialError> {
-        Err(CredentialError::Unavailable)
-    }
-    // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
-    // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
-    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    fn delete(&self, _: &str) -> Result<(), CredentialError> {
-        Err(CredentialError::Unavailable)
-    }
-}
+// #[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
+// impl CredentialStore for SystemCredentials {
+//     // Hàm `get` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+//     // Usage: gọi `get` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+//     // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+//     fn get(&self, _: &str) -> Result<Option<String>, CredentialError> {
+//         Err(CredentialError::Unavailable)
+//     }
+//     // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+//     // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+//     // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+//     fn put(&self, _: &str, _: &str) -> Result<(), CredentialError> {
+//         Err(CredentialError::Unavailable)
+//     }
+//     // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+//     // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+//     // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+//     fn delete(&self, _: &str) -> Result<(), CredentialError> {
+//         Err(CredentialError::Unavailable)
+//     }
+// }
 
 /// Enum `CredentialStatus` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
 /// Usage: tạo một variant của `CredentialStatus` rồi dùng `match`/helper method để xử lý từng trường hợp.
@@ -126,20 +127,20 @@ impl CredentialStatus {
 /// Usage: khởi tạo `SecretReplacement` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Clone, Default)]
-pub(crate) struct SecretReplacement(String);
+pub struct SecretReplacement(String);
 
 // Khối `impl` liên kết hành vi của `SecretReplacement` với các trait hoặc method được khai báo bên trong.
 impl SecretReplacement {
     /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn new(secret: &str) -> Self {
-        Self(secret.to_owned())
+    pub fn new(secret: &str) -> Self {
+        Self(secret.to_string())
     }
     /// Hàm `is_empty` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `is_empty` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 }
@@ -180,7 +181,7 @@ struct LegacyPreferences {
 /// Usage: khởi tạo `LoadedSettings` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
-pub(crate) struct LoadedSettings {
+pub struct LoadedSettings {
     settings: AppSettings,
     #[cfg(test)]
     credential_ref: Option<String>,
@@ -221,7 +222,7 @@ impl LoadedSettings {
 /// Usage: khởi tạo `SaveReport` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 #[derive(Debug)]
-pub(crate) struct SaveReport {
+pub struct SaveReport {
     cleanup_warning: Option<&'static str>,
     replaced_key: bool,
 }
@@ -231,13 +232,13 @@ impl SaveReport {
     /// Hàm `cleanup_warning` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `cleanup_warning` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn cleanup_warning(&self) -> Option<&'static str> {
+    pub fn cleanup_warning(&self) -> Option<&'static str> {
         self.cleanup_warning
     }
     /// Hàm `replaced_key` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `replaced_key` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn replaced_key(&self) -> bool {
+    pub fn replaced_key(&self) -> bool {
         self.replaced_key
     }
 }
@@ -245,9 +246,9 @@ impl SaveReport {
 /// Kiểu `SettingsStore` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
 /// Usage: khởi tạo `SettingsStore` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-pub(crate) struct SettingsStore {
+pub struct SettingsStore {
     directory: PathBuf,
-    credentials: Arc<dyn CredentialStore>,
+    credentials: Arc<CredentialService>,
     #[cfg(test)]
     _test_directory: Option<tempfile::TempDir>,
     #[cfg(test)]
@@ -261,7 +262,7 @@ impl SettingsStore {
     /// Hàm `new` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `new` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn new(directory: PathBuf, credentials: Arc<dyn CredentialStore>) -> Self {
+    pub fn new(directory: PathBuf, credentials: Arc<CredentialService>) -> Self {
         Self {
             directory,
             credentials,
@@ -278,12 +279,15 @@ impl SettingsStore {
     /// Usage: gọi `system` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(not(test))]
-    pub(crate) fn system() -> Result<Self, &'static str> {
+    pub fn system() -> Result<Self, &'static str> {
+        let backend: Arc<dyn CredentialStore> = Arc::new(SystemCredentials);
+        let credential_service = Arc::new(CredentialService::new(backend));
+
         let dirs = directories::ProjectDirs::from("", "", "bill-ocr")
             .ok_or("Không tìm thấy thư mục cấu hình")?;
         Ok(Self::new(
             dirs.config_dir().to_path_buf(),
-            Arc::new(SystemCredentials),
+            credential_service
         ))
     }
 
@@ -291,10 +295,13 @@ impl SettingsStore {
     /// Usage: gọi `system` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[cfg(test)]
-    pub(crate) fn system() -> Result<Self, &'static str> {
+    pub fn system() -> Result<Self, &'static str> {
         // Old UI tests must never read personal preferences or the native vault.
+        let backend: Arc<dyn CredentialStore> = Arc::new(SystemCredentials);
+        let credential_service = Arc::new(CredentialService::new(backend));
+
         let directory = tempfile::tempdir().map_err(|_| "Không thể tạo thư mục test")?;
-        let mut store = Self::new(directory.path().to_path_buf(), Arc::new(SystemCredentials));
+        let mut store = Self::new(directory.path().to_path_buf(), credential_service);
         store._test_directory = Some(directory);
         Ok(store)
     }
@@ -349,8 +356,10 @@ impl SettingsStore {
     /// Hàm `load` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `load` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn load(&self) -> Result<LoadedSettings, &'static str> {
+    pub fn load(&self) -> Result<LoadedSettings, &'static str> {
         let (preferences, needs_migration) = self.read_preferences()?;
+
+        self.credentials.set_active_ref(preferences.credential_ref.clone());
         let credential_status = match preferences.credential_ref.as_deref() {
             None => CredentialStatus::Missing,
             Some(reference) => match self.credentials.get(reference) {
@@ -371,7 +380,7 @@ impl SettingsStore {
     /// Hàm `save` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     /// Usage: gọi `save` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-    pub(crate) fn save(
+    pub fn save(
         &self,
         settings: &AppSettings,
         replacement: &SecretReplacement,
@@ -412,6 +421,10 @@ impl SettingsStore {
             cleanup_warning,
             replaced_key: new_ref.is_some(),
         })
+    }
+    
+    pub fn credential_service(&self) -> Arc<CredentialService> {
+        self.credentials.clone()
     }
 
     // Hàm `commit` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
@@ -480,6 +493,54 @@ impl SettingsStore {
         let state = Arc::new(CommitGateState::default());
         *self.commit_gate.lock().unwrap() = Some(state.clone());
         CommitGate(state)
+    }
+}
+
+pub struct CredentialService {
+    store: Arc<dyn CredentialStore>,
+    active_ref: Mutex<Option<String>>,
+}
+impl CredentialService {
+    pub fn new(store: Arc<dyn CredentialStore>) -> Self {
+        Self {
+            store,
+            active_ref: Mutex::new(None),
+        }
+    }
+
+    pub(crate) fn set_active_ref(&self, reference: Option<String>) {
+        *self.active_ref.lock().expect("credential lock poisoned") = reference;
+    }
+
+    pub fn resolve_api_key(&self) -> Result<String, CredentialError> {
+        let reference = self
+            .active_ref
+            .lock()
+            .expect("credential lock poisoned")
+            .clone()
+            .ok_or(CredentialError::Missing)?;
+
+        self.store
+            .get(&reference)?
+            .filter(|secret| !secret.is_empty())
+            .ok_or(CredentialError::Missing)
+    }
+
+
+    fn get(&self, reference: &str) -> Result<Option<String>, CredentialError> {
+        self.store.get(reference)
+    }
+    // Hàm `put` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `put` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    fn put(&self, reference: &str, secret: &str) -> Result<(), CredentialError> {
+        self.store.put(reference, secret)
+    }
+    // Hàm `delete` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `delete` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    fn delete(&self, reference: &str) -> Result<(), CredentialError> {
+        self.store.delete(reference)
     }
 }
 

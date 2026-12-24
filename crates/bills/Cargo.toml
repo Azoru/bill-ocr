@@ -8,11 +8,13 @@ tracing.workspace = true
 gpui-kit.workspace = true
 components.workspace = true
 ocr.workspace = true
-shared.workspace = true
+models.workspace = true
 app_assets.workspace = true
 object_store.workspace = true
 rusqlite.workspace = true
 tokio.workspace = true
+settings.workspace = true
+services.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

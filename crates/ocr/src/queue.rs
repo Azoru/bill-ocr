@@ -13,7 +13,7 @@ use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use crate::{DeepInfraError, OcrDocument};
+use crate::{DeepInfraError, OcrDocument, OcrSettings};
 
 // Hằng `WINDOW` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
 // Usage: đọc `WINDOW` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
@@ -453,10 +453,9 @@ impl OcrQueue {
         let cancellation = Arc::new(Cancellation::new());
         let token = CancellationToken(Arc::clone(&cancellation));
         let slots = Arc::clone(&self.slots);
-        let limiter = Arc::clone(&self.limiter);
         let (sender, receiver) = oneshot::channel();
         let permit = RequestPermit {
-            limiter: Arc::clone(&limiter),
+            limiter: Arc::clone(&self.limiter),
             cancellation: Arc::clone(&cancellation),
         };
         let task: OcrTask = Box::pin(task(token, permit));

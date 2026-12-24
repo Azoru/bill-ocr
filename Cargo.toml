@@ -7,8 +7,8 @@ members = [
     "crates/experiments",
     "crates/heroicons-cli",
     "crates/ocr",
-    "crates/ocr-cli",
-    "crates/shared",
+    "crates/ocr-cli", "crates/services", "crates/settings",
+    "crates/models",
 ]
 
 [workspace.package]
@@ -16,26 +16,28 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
-gpui-kit = "1.0.0"
+gpui-kit = "1.1.0"
 rust-embed = "8.14.0"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-chrono = "0.4"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+chrono = "0.4.46"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 bills = { path = "crates/bills" }
 components = { path = "crates/components" }
 ocr = { path = "crates/ocr" }
-shared = { path = "crates/shared" }
+models = { path = "crates/models" }
 app_assets = { path = "crates/app_assets" }
+services = { path = "crates/services" }
+settings = { path = "crates/settings" }
 async-openai = { version = "0.43.0", features = ["chat-completion"] }
-base64 = "0.22"
-fastrand = "2"
+base64 = "0.23.1"
+fastrand = "2.5.0"
 clap = { version = "4.6.10", features = ["derive"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 ndarray = "0.17.2"
 ort = { version = "2.0.0-rc.15", default-features = true }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 object_store = { version = "0.14.3", default-features = false, features = ["fs"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
-tokio = { version = "1", features = ["rt", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }

@@ -31,7 +31,7 @@ pub const DEFAULT_DEEPINFRA_MODEL: &str = "Qwen/Qwen3-VL-235B-A22B-Instruct";
 /// Hằng `SUPPORTED_OCR_MODELS` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
 /// Usage: đọc `SUPPORTED_OCR_MODELS` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
-pub const SUPPORTED_OCR_MODELS: &[(&str, &str)] = &[("Qwen/Qwen3-VL-235B-A22B-Instruct", DEFAULT_DEEPINFRA_MODEL), ("Qwen3-VL-30B-A3B-Instruct", "Qwen/Qwen3-VL-30B-A3B-Instruct")];
+pub const SUPPORTED_OCR_MODELS: &[(&str, &str)] = &[("Qwen3-VL-235B-A22B-Instruct", DEFAULT_DEEPINFRA_MODEL), ("Qwen3-VL-30B-A3B-Instruct", "Qwen/Qwen3-VL-30B-A3B-Instruct")];
 /// Hằng `DEFAULT_DEEPINFRA_TEMPERATURE` cung cấp giá trị cấu hình hoặc dữ liệu dùng chung cho capability của module.
 /// Usage: đọc `DEFAULT_DEEPINFRA_TEMPERATURE` tại nơi cần cùng một giá trị; không tạo bản sao cấu hình riêng nếu API đã cung cấp hằng này.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.

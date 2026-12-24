@@ -3,7 +3,7 @@
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use serde::{Deserialize, Deserializer, Serialize, de};
 
-use crate::{DEFAULT_DEEPINFRA_MODEL, QueueConfig};
+use crate::{DeepInfraConfig, QueueConfig, DEFAULT_DEEPINFRA_MODEL, DeepInfraError};
 
 /// Enum `OcrProvider` biểu diễn các trạng thái hoặc lựa chọn hợp lệ của capability này.
 /// Usage: tạo một variant của `OcrProvider` rồi dùng `match`/helper method để xử lý từng trường hợp.

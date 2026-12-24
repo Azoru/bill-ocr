@@ -9,7 +9,6 @@ mod ocr_settings;
 // Module `settings` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 mod settings;
 // Module `settings_store` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
-mod settings_store;
 // Module `shell` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
 mod shell;
 

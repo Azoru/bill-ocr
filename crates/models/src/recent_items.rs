@@ -1,4 +1,4 @@
-//! Danh sách đường dẫn gần đây, được workspace dùng để hiển thị hoặc truy vết item. Crate liên quan: `shared`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//! Danh sách đường dẫn gần đây, được workspace dùng để hiển thị hoặc truy vết item. Crate liên quan: `models`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
 //!
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 #[derive(Clone, Debug, Default)]

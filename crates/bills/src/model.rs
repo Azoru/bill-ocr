@@ -2,7 +2,7 @@
 //!
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use ocr::{OcrJob, OcrProgress};
-use shared::recent_items::RecentItems;
+use models::RecentItems;
 
 use crate::note::NoteDecorations;
 
