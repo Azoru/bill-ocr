@@ -1,0 +1,16 @@
+2026-12-25 16:40:00.939 app INFO main.rs:19 Khởi động ứng dụng ...
+2026-12-25 16:40:01.027 view::app_view INFO app_view.rs:40 Khởi tạo AppView
+2026-12-25 16:40:09.902 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:40:09.902 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [300px, 920px, 250px]
+2026-12-25 16:40:11.817 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:40:11.817 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [300px, 489.28906px, 680.71094px]
+2026-12-25 16:40:38.783 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:40:38.783 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [202.48438px, 587.0156px, 680.5px]
+2026-12-25 16:40:46.967 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:40:46.968 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [300px, 489.5px, 680.5px]
+2026-12-25 16:40:55.016 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:40:55.016 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [300px, 602.75px, 567.25px]
+2026-12-25 16:41:11.766 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:41:11.766 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [300px, 270.46875px, 899.53125px]
+2026-12-25 16:41:17.583 view::app_view INFO app_view.rs:45 Nhận event: resized event
+2026-12-25 16:41:17.583 view::app_view INFO app_view.rs:46 Kích thước các panel hiện tại là: [300px, 958.1406px, 211.85938px]

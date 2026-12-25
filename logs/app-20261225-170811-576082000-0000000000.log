@@ -1,0 +1,27 @@
+2026-12-25 17:08:11.772 app INFO main.rs:19 Khởi động ứng dụng ...
+2026-12-25 17:08:11.854 view::app_view INFO app_view.rs:37 Khởi tạo AppView
+2026-12-25 17:08:27.568 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:08:27.735 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:08:27.885 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:08:38.470 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:38.470 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 521.66406px
+2026-12-25 17:08:40.301 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:40.301 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 521.5px
+2026-12-25 17:08:42.235 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:42.236 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 100px
+2026-12-25 17:08:43.901 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:43.901 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 100px
+2026-12-25 17:08:46.520 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:46.520 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 276.30078px
+2026-12-25 17:08:48.652 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:48.653 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 276.5px
+2026-12-25 17:08:59.384 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:08:59.384 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 100px
+2026-12-25 17:09:03.752 view::app_view INFO app_view.rs:42 Nhận event: resized event
+2026-12-25 17:09:03.752 view::app_view INFO app_view.rs:44 Kích thước của tabs là: 224.35938px
+2026-12-25 17:09:04.634 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:09:04.785 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:09:04.935 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:09:05.168 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:09:05.418 view::app_view INFO app_view.rs:65 on_click!!
+2026-12-25 17:09:05.602 view::app_view INFO app_view.rs:65 on_click!!

@@ -1,0 +1,116 @@
+//! Cung cấp AssetSource kết hợp asset của GPUI Kit với file được nhúng từ workspace. Crate liên quan: `app_assets`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
+//!
+//! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
+use gpui_kit::assets::Assets as ComponentAssets;
+use gpui_kit::*;
+use rust_embed::RustEmbed;
+use std::borrow::Cow;
+
+// Kiểu `AppFiles` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+// Usage: khởi tạo `AppFiles` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+#[derive(RustEmbed)]
+#[folder = "$WORKSPACE_ASSETS_DIR"]
+#[include = "icons/**/*.svg"]
+#[include = "images/**/*.png"]
+#[include = "images/**/*.jpg"]
+#[include = "images/**/*.jpeg"]
+struct AppFiles;
+
+/// Kiểu `AppAssets` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
+/// Usage: khởi tạo `AppAssets` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
+/// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+pub struct AppAssets;
+
+// Khối `impl` liên kết hành vi của `AppAssets` với các trait hoặc method được khai báo bên trong.
+impl AssetSource for AppAssets {
+    // Hàm `load` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `load` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path.is_empty() {
+            return Ok(None);
+        }
+
+        if let Some(file) = AppFiles::get(path) {
+            return Ok(Some(file.data));
+        }
+        ComponentAssets.load(path)
+    }
+
+    // Hàm `list` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `list` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut paths = ComponentAssets.list(path)?;
+        paths.extend(AppFiles::iter().filter_map(|p| p.starts_with(path).then(|| p.into())));
+        paths.sort();
+        paths.dedup();
+        Ok(paths)
+    }
+}
+
+// Module `tests` được tách riêng để gom một capability và được module cha sử dụng tại public boundary.
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use gpui_kit::{AssetSource, component::IconNamed};
+
+    use super::{AppAssets, AppFiles, ComponentAssets};
+    use crate::{IconName, IconVariant};
+
+    // Hàm `typed_catalog_matches_and_loads_every_embedded_icon` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `typed_catalog_matches_and_loads_every_embedded_icon` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    #[test]
+    fn typed_catalog_matches_and_loads_every_embedded_icon() {
+        let mut typed = BTreeSet::new();
+        for name in IconName::ALL {
+            for variant in [
+                IconVariant::Outline,
+                IconVariant::Solid,
+                IconVariant::Mini,
+                IconVariant::Micro,
+            ] {
+                let path = name.variant(variant).path();
+                assert!(typed.insert(path.to_string()), "duplicate path {path}");
+                assert!(AppAssets.load(&path).unwrap().is_some(), "missing {path}");
+            }
+        }
+        let files: BTreeSet<_> = AppFiles::iter()
+            .filter(|path| path.starts_with("icons/") && path.ends_with(".svg"))
+            .map(|path| path.to_string())
+            .collect();
+        assert_eq!(typed, files);
+    }
+
+    // Hàm `source_preserves_component_assets_and_application_files` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
+    // Usage: gọi `source_preserves_component_assets_and_application_files` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
+    // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
+    #[test]
+    fn source_preserves_component_assets_and_application_files() {
+        let builtin = ComponentAssets.list("").unwrap();
+        let all_paths: BTreeSet<_> = AppAssets.list("").unwrap().into_iter().collect();
+        assert!(!builtin.is_empty());
+        for path in builtin {
+            assert_eq!(
+                AppAssets.load(&path).unwrap(),
+                ComponentAssets.load(&path).unwrap(),
+                "{path}"
+            );
+            assert!(all_paths.contains(&path));
+        }
+        for path in AppFiles::iter() {
+            assert_eq!(
+                AppAssets.load(&path).unwrap().unwrap(),
+                AppFiles::get(&path).unwrap().data
+            );
+            assert!(all_paths.iter().any(|listed| listed.as_ref() == path));
+        }
+        assert_eq!(
+            AppAssets.load("missing-file.svg").is_err(),
+            ComponentAssets.load("missing-file.svg").is_err()
+        );
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+view.workspace = true
+gpui-kit.workspace = true
+app_assets.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+chrono = "0.4.46"
+zip = "9.10.1"
+tracing-log = "0.2.0"
+regex = "1.13.2"
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["gpui-fast", "hot-reload", "test-support"] }
+log = "0.4.35"
+tempfile = "3.27.0"
+
+[features]
+hot-reload = ["gpui-kit/hot-reload"]

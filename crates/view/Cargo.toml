@@ -1,0 +1,12 @@
+[package]
+name = "view"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+gpui-kit.workspace = true
+tracing.workspace = true
+constants.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["gpui-fast", "hot-reload", "test-support"] }

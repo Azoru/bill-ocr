@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/app",
+  "crates/settings",
+  "crates/view",
+  "crates/models",
+  "crates/gpui_tokio",
+  "crates/app_assets", "crates/constants",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+
+[workspace.dependencies]
+gpui_tokio = { path = "crates/gpui_tokio" }
+models = { path = "crates/models" }
+settings = { path = "crates/settings" }
+view = { path = "crates/view" }
+app_assets = { path = "crates/app_assets" }
+constants = { path = "crates/constants" }
+
+gpui-kit = { version = "1.1.0" }
+rust-embed="8.14.0"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
