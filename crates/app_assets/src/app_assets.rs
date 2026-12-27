@@ -5,6 +5,8 @@ use gpui_kit::assets::Assets as ComponentAssets;
 use gpui_kit::*;
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
+use gpui_kit::component::ThemeConfig;
+use tracing::error;
 
 // Kiểu `AppFiles` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
 // Usage: khởi tạo `AppFiles` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
@@ -15,12 +17,49 @@ use std::borrow::Cow;
 #[include = "images/**/*.png"]
 #[include = "images/**/*.jpg"]
 #[include = "images/**/*.jpeg"]
+#[include = "fonts/**/*.ttf"]
+#[include = "fonts/**/*.otf"]
+#[include = "themes/**/*.json"]
 struct AppFiles;
-
 /// Kiểu `AppAssets` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
 /// Usage: khởi tạo `AppAssets` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
 /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
 pub struct AppAssets;
+
+impl AppAssets {
+    pub fn load_fonts(cx: &mut App) -> Result<()> {
+        let fonts: Vec<Cow<'static, [u8]>> = AppFiles::iter()
+            .filter(|path| {
+                path.starts_with("fonts/")
+                    && (path.ends_with(".ttf") || path.ends_with(".otf"))
+            })
+            .filter_map(|path|
+                AppFiles::get(&path).map(|file| file.data)
+            )
+            .collect();
+
+        if !fonts.is_empty() {
+            cx.text_system().add_fonts(fonts)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn load_themes() -> Vec<ThemeConfig> {
+        AppFiles::iter()
+            .filter(|path| {
+                path.starts_with("themes/") && path.ends_with(".json")
+            })
+            .filter_map(|path| {
+                tracing::info!("path {}", path.to_string());
+                let file = AppFiles::get(&path)?;
+                serde_json::from_slice::<ThemeConfig>(&file.data)
+                    .inspect_err(|err| { error!("{:?}", err); })
+                    .ok()
+            })
+            .collect()
+    }
+}
 
 // Khối `impl` liên kết hành vi của `AppAssets` với các trait hoặc method được khai báo bên trong.
 impl AssetSource for AppAssets {
@@ -56,9 +95,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use gpui_kit::{AssetSource, component::IconNamed};
-
+    use gpui_kit::component::ThemeConfig;
     use super::{AppAssets, AppFiles, ComponentAssets};
     use crate::{IconName, IconVariant};
+    use std::borrow::Cow;
 
     // Hàm `typed_catalog_matches_and_loads_every_embedded_icon` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     // Usage: gọi `typed_catalog_matches_and_loads_every_embedded_icon` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
@@ -113,4 +153,43 @@ mod tests {
             ComponentAssets.load("missing-file.svg").is_err()
         );
     }
+
+    #[test]
+    fn load_brand_logo() {
+        let name = IconName::BrandLogo;
+        let path = name.logo().path();
+        assert!(AppAssets.load(&path).unwrap().is_some(), "missing {path}");
+    }
+
+    fn theme_paths() -> Vec<Cow<'static, str>> {
+        AppFiles::iter()
+            .filter(|path| path.starts_with("themes/") && path.ends_with(".json"))
+            .collect()
+    }
+
+    #[test]
+    fn theme_files_are_embedded() {
+        assert!(!theme_paths().is_empty(), "không có file theme nào được nhúng");
+    }
+
+    #[test]
+    fn every_theme_file_parses() {
+        let errors: Vec<String> = theme_paths()
+            .into_iter()
+            .filter_map(|path| {
+                let file = AppFiles::get(&path).expect("file phải tồn tại");
+                serde_json::from_slice::<ThemeConfig>(&file.data)
+                    .err()
+                    .map(|err| format!("{path}: {err}"))
+            })
+            .collect();
+
+        assert!(errors.is_empty(), "parse thất bại:\n{}", errors.join("\n"));
+    }
+
+    #[test]
+    fn load_themes_returns_one_theme_per_file() {
+        assert_eq!(AppAssets::load_themes().len(), theme_paths().len());
+    }
+
 }

@@ -10,6 +10,7 @@ pub enum IconVariant {
     Solid,
     Mini,
     Micro,
+    Logo,
 }
 
 // Khối `impl` liên kết hành vi của `IconVariant` với các trait hoặc method được khai báo bên trong.
@@ -23,6 +24,7 @@ impl IconVariant {
             Self::Solid => "solid",
             Self::Mini => "mini",
             Self::Micro => "micro",
+            Self::Logo => "logo",
         }
     }
 }
@@ -64,6 +66,8 @@ macro_rules! heroicons {
             /// Usage: gọi `micro` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
             /// Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
             pub fn micro(self) -> AppIcon { self.variant(IconVariant::Micro) }
+
+            pub fn logo (self) -> AppIcon { self.variant(IconVariant::Logo) }
         }
     };
 }
@@ -385,6 +389,9 @@ heroicons! {
     Wrench => "wrench",
     XCircle => "x-circle",
     XMark => "x-mark",
+
+    // brand logo
+    BrandLogo => "brand",
 }
 
 /// A Heroicons name and style that can be passed to GPUI Kit icons.
@@ -404,7 +411,6 @@ impl IconNamed for AppIcon {
             "icons/{}/{}.svg",
             self.variant.directory(),
             self.name.file_name()
-        )
-        .into()
+        ).into()
     }
 }

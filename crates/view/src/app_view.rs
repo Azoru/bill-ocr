@@ -14,6 +14,8 @@ use tracing::{info};
 
 use gpui_kit::*;
 
+use crate::titlebar_view::TitleBarView;
+
 pub struct AppView {
     state: Entity<ResizableState>,
 }
@@ -53,24 +55,13 @@ impl AppView {
 impl Render for AppView {
 
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        h_resizable("multi-panel")
-            .with_state(&self.state)
-            .child(
-                resizable_panel()
-                .size(layout::TABS_MAX_WIDTH)
-                .size_range(layout::TABS_MIN_WIDTH..layout::TABS_MAX_WIDTH)
-                .child("Left Panel")
-            )
-            .child(
-                resizable_panel()
-                .child("Center Panel")
-            )
-            .child(
-                resizable_panel()
-                .size(px(250.))
-                .child("Right Panel")
-            )
-        
+        div()
+            .size_full()
+            .flex_col()
+            .justify_start()
+            .items_center()
+            .child(TitleBarView)
+            .child(div().flex_1().child("Nội dung chính"))
     }
 }
 
