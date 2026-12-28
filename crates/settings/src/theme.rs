@@ -1,7 +1,7 @@
-use std::rc::Rc;
-use gpui_kit::App;
-use gpui_kit::component::{Theme, ThemeConfig};
 use app_assets::AppAssets;
+use gpui_kit::component::{Theme, ThemeConfig};
+use gpui_kit::{App, Result};
+use std::rc::Rc;
 
 pub struct ThemeSettings {
     themes: Vec<Rc<ThemeConfig>>,
@@ -9,19 +9,16 @@ pub struct ThemeSettings {
 }
 
 impl ThemeSettings {
-    pub fn new(cx: &mut App) -> Self {
-        let themes = AppAssets::load_themes();
-        if themes.is_empty() {
-            panic!("No themes loaded");
-        }
-
+    pub fn new(cx: &mut App) -> Result<Self> {
+        let themes = AppAssets::load_themes()?;
+        let active = 1.min(themes.len() - 1); // Todo: load active theme from disk
         let settings = Self {
-            themes: themes.into_iter().map(|config| Rc::new(config)).collect(),
-            active: 1, // Todo: load active theme from disk
+            themes: themes.into_iter().map(Rc::new).collect(),
+            active,
         };
 
         settings.apply(cx);
-        settings
+        Ok(settings)
     }
 
     pub fn apply(&self, cx: &mut App) {

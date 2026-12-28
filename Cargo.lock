@@ -352,6 +352,7 @@ dependencies = [
 name = "app_assets"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
  "gpui-kit",
  "rust-embed",
  "serde_json",

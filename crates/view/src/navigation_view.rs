@@ -1,7 +1,6 @@
 use app_assets::IconName;
 use constants::app_prelude::{AppControlSizeExt, AppIconSizeExt, AppRadiusExt, AppTypographyExt};
 use constants::design_system::IconSizeExt;
-use gpui_kit::assets::IconNamed;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};

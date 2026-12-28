@@ -1,12 +1,12 @@
 //! Cung cấp AssetSource kết hợp asset của GPUI Kit với file được nhúng từ workspace. Crate liên quan: `app_assets`. Luồng liên kết chính: module này cung cấp dữ liệu hoặc hành vi cho các module gọi nó; các module UI gọi domain API thay vì chứa logic domain.
 //!
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
+use anyhow::{Context, Result};
 use gpui_kit::assets::Assets as ComponentAssets;
+use gpui_kit::component::ThemeConfig;
 use gpui_kit::*;
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
-use gpui_kit::component::ThemeConfig;
-use tracing::error;
 
 // Kiểu `AppFiles` dùng để gom và quản lý dữ liệu liên quan đến capability của module.
 // Usage: khởi tạo `AppFiles` bằng constructor/default phù hợp, sau đó truyền reference hoặc handle cho các hàm xử lý liên quan.
@@ -30,12 +30,9 @@ impl AppAssets {
     pub fn load_fonts(cx: &mut App) -> Result<()> {
         let fonts: Vec<Cow<'static, [u8]>> = AppFiles::iter()
             .filter(|path| {
-                path.starts_with("fonts/")
-                    && (path.ends_with(".ttf") || path.ends_with(".otf"))
+                path.starts_with("fonts/") && (path.ends_with(".ttf") || path.ends_with(".otf"))
             })
-            .filter_map(|path|
-                AppFiles::get(&path).map(|file| file.data)
-            )
+            .filter_map(|path| AppFiles::get(&path).map(|file| file.data))
             .collect();
 
         if !fonts.is_empty() {
@@ -45,17 +42,15 @@ impl AppAssets {
         Ok(())
     }
 
-    pub fn load_themes() -> Vec<ThemeConfig> {
+    pub fn load_themes() -> Result<Vec<ThemeConfig>> {
         AppFiles::iter()
-            .filter(|path| {
-                path.starts_with("themes/") && path.ends_with(".json")
-            })
-            .filter_map(|path| {
-                tracing::info!("path {}", path.to_string());
-                let file = AppFiles::get(&path)?;
+            .filter(|path| path.starts_with("themes/") && path.ends_with(".json"))
+            .map(|path| -> Result<ThemeConfig> {
+                tracing::info!("path {}", path);
+                let file = AppFiles::get(&path)
+                    .with_context(|| format!("theme asset not found: {path}"))?;
                 serde_json::from_slice::<ThemeConfig>(&file.data)
-                    .inspect_err(|err| { error!("{:?}", err); })
-                    .ok()
+                    .with_context(|| format!("failed to parse theme {path}"))
             })
             .collect()
     }
@@ -94,17 +89,17 @@ impl AssetSource for AppAssets {
 mod tests {
     use std::collections::BTreeSet;
 
-    use gpui_kit::{AssetSource, component::IconNamed};
-    use gpui_kit::component::ThemeConfig;
     use super::{AppAssets, AppFiles, ComponentAssets};
-    use crate::{IconName, IconVariant};
+    use crate::{AppLogo, IconName, IconVariant};
+    use gpui_kit::component::ThemeConfig;
+    use gpui_kit::{AssetSource, component::IconNamed};
     use std::borrow::Cow;
 
     // Hàm `typed_catalog_matches_and_loads_every_embedded_icon` thực hiện một bước xử lý cụ thể trong luồng của module và trả kết quả theo contract trên chữ ký.
     // Usage: gọi `typed_catalog_matches_and_loads_every_embedded_icon` từ module điều phối hoặc event handler; với hàm async, `await` kết quả trước khi cập nhật state.
     // Liên kết: caller cung cấp input; hàm/kiểu này chuyển dữ liệu sang bước kế tiếp hoặc trả kết quả về caller.
     #[test]
-    fn typed_catalog_matches_and_loads_every_embedded_icon() {
+    fn typed_catalog_matches_and_loads_every_heroicon() {
         let mut typed = BTreeSet::new();
         for name in IconName::ALL {
             for variant in [
@@ -119,7 +114,16 @@ mod tests {
             }
         }
         let files: BTreeSet<_> = AppFiles::iter()
-            .filter(|path| path.starts_with("icons/") && path.ends_with(".svg"))
+            .filter(|path| {
+                [
+                    "icons/outline/",
+                    "icons/solid/",
+                    "icons/mini/",
+                    "icons/micro/",
+                ]
+                .iter()
+                .any(|prefix| path.starts_with(prefix))
+            })
             .map(|path| path.to_string())
             .collect();
         assert_eq!(typed, files);
@@ -155,9 +159,9 @@ mod tests {
     }
 
     #[test]
-    fn load_brand_logo() {
-        let name = IconName::BrandLogo;
-        let path = name.logo().path();
+    fn brand_logo_uses_the_logo_asset_path() {
+        let path = AppLogo::brand().path();
+        assert_eq!(path.as_ref(), "icons/logo/brand.svg");
         assert!(AppAssets.load(&path).unwrap().is_some(), "missing {path}");
     }
 
@@ -169,7 +173,10 @@ mod tests {
 
     #[test]
     fn theme_files_are_embedded() {
-        assert!(!theme_paths().is_empty(), "không có file theme nào được nhúng");
+        assert!(
+            !theme_paths().is_empty(),
+            "không có file theme nào được nhúng"
+        );
     }
 
     #[test]
@@ -189,7 +196,6 @@ mod tests {
 
     #[test]
     fn load_themes_returns_one_theme_per_file() {
-        assert_eq!(AppAssets::load_themes().len(), theme_paths().len());
+        assert_eq!(AppAssets::load_themes().unwrap().len(), theme_paths().len());
     }
-
 }
