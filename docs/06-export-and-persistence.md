@@ -14,7 +14,20 @@ HistoryStore
 SettingsStore
 ```
 
-UI không phụ thuộc trực tiếp vào format lưu. Store trả lỗi typed và không log raw document content.
+UI không phụ thuộc trực tiếp vào format lưu. Store trả lỗi typed và không log raw document content. `ApplicationRuntime` giữ lifecycle các store/coordinator; view nhận capability handle và không truy cập implementation persistence trực tiếp.
+
+## Ownership và event boundary
+
+```text
+ApplicationRuntime
+├── SettingsStore: committed settings
+├── OcrJobStore: job projection
+├── OcrResultStore: canonical result và version
+├── HistoryStore: history projection
+└── ExportCoordinator: export task/state
+```
+
+`OcrCoordinator` giao canonical result cho `OcrResultStore` để revision-check trước khi phát `OcrJobCompleted`. `OcrResultStore` phát `OcrResultSaved` sau khi persistence thành công; `HistoryStore` cập nhật latest successful projection từ event đó. Nếu save thất bại, phát `OcrResultSaveFailed`, giữ result cũ và giữ draft trong view.
 
 ## Auto-save
 
@@ -56,10 +69,10 @@ Schema lưu trữ chưa được khóa; cần quyết định giữa file-based,
 
 Các format có thể hỗ trợ:
 
-- JSON: giữ đầy đủ raw, normalized, confidence, bounding box và metadata.
+- JSON: dùng `CanonicalOcrResult` để giữ raw value, confidence, bounding box và metadata.
 - CSV: phù hợp bảng phẳng, phải quy định cách xử lý nhiều bảng/trang.
 - XLSX: giữ sheet/table theo cấu trúc đã định nghĩa.
-- TXT: raw text hoặc normalized text, cần cho người dùng chọn.
+- TXT: xuất raw text.
 - PDF: bản gốc hoặc bản có text layer tùy pipeline.
 - Image/annotation: ảnh kèm vùng OCR, chỉ xuất khi người dùng yêu cầu.
 
@@ -96,8 +109,8 @@ Mỗi thao tác phải có scope và confirmation rõ ràng.
 
 - Save success và retry khi failure.
 - Không ghi đè result cũ khi save mới thất bại.
-- Export giữ raw và normalized value.
-- Export Unicode và số tiền không sai precision.
+- Export giữ đúng raw OCR value.
+- Export Unicode và integer không sai giá trị.
 - File output không bị ghi dở mà không có trạng thái lỗi.
 - Recovery không tạo job trùng hoặc nhận stale result.
 - Xóa đúng scope đã chọn.

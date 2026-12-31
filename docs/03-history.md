@@ -4,7 +4,7 @@ History là màn hình tra cứu các phiên xử lý đã có, phức tạp hơ
 
 ## Nguồn dữ liệu
 
-UI hiển thị projection `HistoryEntry`, không tải toàn bộ OCR result vào mọi row.
+UI hiển thị projection `HistoryEntry` từ application-scoped `HistoryStore`, không tải toàn bộ OCR result vào mọi row. `HistoryView` subscribe vào `HistoryStore` để nhận projection đã cập nhật; không subscribe trực tiếp vào `OcrCoordinator` để tự tạo hoặc sửa history entry.
 
 ```text
 HistoryEntry
@@ -28,15 +28,20 @@ Queued | Running | Completed | Failed | Cancelled | NeedsReview
 
 ```text
 HistoryView
-├── entries: ResourceState<Vec<HistoryEntry>>
+├── entries: ResourceState<Vec<HistoryEntry>> (projection read)
 ├── query
 ├── filter
 ├── sort
 ├── selected_history_id: Option<HistoryId>
 └── pending_delete: Option<HistoryId>
+
+HistoryStore (application-scoped)
+├── HistoryEntry projection
+├── load/delete state
+└── subscription vào application events
 ```
 
-Selection lưu theo `HistoryId`, không theo vị trí trong danh sách.
+Selection, query, filter và sort là state riêng của `HistoryView`; projection canonical thuộc `HistoryStore`. Selection lưu theo `HistoryId`, không theo vị trí trong danh sách.
 
 ## Search, filter và sort
 
@@ -106,6 +111,19 @@ Danh sách dài phải virtualize; không render toàn bộ dữ liệu vào m�
 - Khi lỗi một phần, hiển thị entry nào chưa xóa.
 
 Không được xóa file nguồn chỉ vì xóa history nếu sản phẩm chưa định nghĩa rõ hành vi đó.
+
+## Event và dependency
+
+```text
+OcrCoordinator
+    → ApplicationEventHub
+    → HistoryStore upsert/delete HistoryEntry projection
+    → HistoryView nhận thay đổi từ HistoryStore
+```
+
+`HistoryView` nhận `HistoryReader`, `HistoryCommands`, `DocumentReader`, `OcrCommands`, `OcrResultReader`, `ExportCommands` và navigation callback. Nó không nhận `WorkspaceView`, `SettingsView` hoặc quyền truy cập nội bộ của `OcrCoordinator`.
+
+Retry, cancel và chạy lại với model khác đều gửi command tới `OcrCoordinator`; History không tự tạo `OcrJob` và không tự gọi provider.
 
 ## Test
 

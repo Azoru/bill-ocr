@@ -19,7 +19,7 @@ Navigation gồm ba screen:
 Workspace | History | Settings
 ```
 
-`AppView` là owner của `active_screen` và các entity con. Navigation chỉ gửi `AppScreen`; không tự sửa state màn hình đích.
+`AppView` là owner của `active_screen`, `ShellState`, `ApplicationRuntime` và lifecycle của các entity con. Navigation chỉ gửi `AppScreen`; không tự sửa state màn hình đích. `ApplicationRuntime` giữ các store/coordinator application-scoped; screen entity nhận capability handle từ AppView thay vì tìm ngược qua AppView.
 
 ## State đề xuất
 

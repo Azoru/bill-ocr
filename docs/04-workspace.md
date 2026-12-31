@@ -20,11 +20,15 @@ WorkspaceView
 ├── preview: PreviewState
 ├── output: OutputState
 ├── selected_model_id
-├── active_job: Option<OcrJobId>
+├── observed_job: Option<OcrJobId>
 └── editor: EditorState
+
+ApplicationRuntime
+├── OcrJobStore: job state/progress by OcrJobId
+└── OcrCoordinator: running tasks, cancellation và revision policy
 ```
 
-`PreviewState` và `OutputState` có owner rõ ràng; không để Canvas và Output cùng sửa một state không có contract.
+`WorkspaceView` chỉ giữ ID của job đang quan sát; lifecycle và state canonical của job thuộc `OcrCoordinator`/`OcrJobStore` để job tiếp tục qua navigation và có thể được History sử dụng. `PreviewState` và `OutputState` có owner rõ ràng; không để Canvas và Output cùng sửa một state không có contract.
 
 ## Import tài liệu
 
@@ -92,11 +96,13 @@ Running → Failed(error)
 Running → Cancelled
 ```
 
-- Run OCR chạy ngoài `render`.
+- Run OCR chạy ngoài `render` qua `OcrCoordinator`.
+- Workspace chỉ gửi `RunOcr { document_id, model_id }`; không đọc `SettingsView`, không lấy credential và không gọi provider client trực tiếp.
 - Giữ result cũ trong lúc chạy lại nếu phù hợp.
-- Cancel phải cập nhật trạng thái và giải phóng task.
+- Cancel phải được `OcrCoordinator` xử lý, cập nhật `OcrJobStore` và giải phóng task.
 - Retry tạo revision/job phù hợp, không ghi đè job cũ một cách mơ hồ.
-- Kết quả stale bị bỏ qua bằng `document_id + revision`.
+- Kết quả stale bị bỏ qua bằng `document_id + revision` trước khi phát completion event.
+- Workspace nhận cập nhật bằng subscription vào `OcrJobStore`/`OcrResultStore`, không subscribe trực tiếp để tự cập nhật History hoặc notification.
 
 ## Output cơ bản
 

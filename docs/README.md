@@ -19,12 +19,22 @@ Tài liệu này mô tả hướng phát triển ứng dụng scan và OCR hóa 
 - [Breadcrumb](breadcrumb.md)
 - [Theme mapping](theme-mapping.md)
 
+## JSON Schema contracts
+
+Các schema interchange version `v1`, theo JSON Schema Draft 2020-12:
+
+- [ProviderRawResponse](../schemas/provider-raw-response.v1.schema.json)
+- [VLMExtractionResponse](../schemas/vlm-extraction-response.v1.schema.json)
+- [CanonicalOcrResult](../schemas/canonical-ocr-result.v1.schema.json)
+
+Các schema này dùng cho contract dữ liệu và structured output; không tạo schema cho UI-only state.
+
 ## Nguyên tắc chung
 
 - Thiết kế domain model trước khi thêm state hoặc component UI.
 - Mỗi state có owner hẹp nhất có thể; không gom toàn bộ ứng dụng vào một entity duy nhất.
-- Dùng ID ổn định cho document, page, job, result, field và history entry.
-- Giữ cả dữ liệu OCR gốc và dữ liệu đã chuẩn hóa.
+- Dùng ID ổn định cho document, page, job, result và history entry; field dùng `field_name`, table row/column dùng vị trí trong bảng.
+- Giữ raw OCR value; không tạo `normalized_value` trong model hiện tại.
 - Dữ liệu không chắc chắn phải được đánh dấu cần kiểm tra, không tự đoán để lấp chỗ trống.
 - OCR, parse file và persistence chạy ngoài `render` trên background executor phù hợp.
 - Mọi trạng thái bất đồng bộ phải biểu diễn được idle, loading, loaded, failed và cancelled khi có thể hủy.

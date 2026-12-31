@@ -22,6 +22,18 @@ Chứng từ có thể chứa thông tin cá nhân, tài chính và mã số thu
 - Không dùng tên file hoặc nội dung người dùng làm HTML/command không kiểm soát.
 - Khi xóa dữ liệu phải xác định rõ xóa history, result, cache hay file nguồn.
 
+## State, ownership và dependency
+
+- Mỗi state có đúng một owner ghi state đó; không tạo một `Global<AppState>` chứa toàn bộ ứng dụng.
+- `Global<ThemeSettings>` chỉ giữ theme preference, embedded theme config và active resolved mode.
+- State application-scoped sống qua navigation thuộc `ApplicationRuntime`, gồm các store/coordinator độc lập như `DocumentStore`, `OcrJobStore`, `OcrCoordinator`, `OcrResultStore`, `HistoryStore`, `SettingsStore`, `NotificationCenter` và `ExportCoordinator`.
+- State screen-local thuộc đúng Entity màn hình: selection, query/filter/sort, viewport, editor draft và settings draft không được đưa vào application scope nếu không có use case rõ ràng.
+- `AppView` là composition root: tạo Entity, giữ lifecycle và inject capability handle tối thiểu vào view. View không tìm ngược `AppView` để lấy service và không đọc trực tiếp Entity của màn hình khác.
+- Cross-screen communication dùng domain ID, semantic command hoặc application-scoped store; không truyền toàn bộ Entity hoặc canonical result giữa các screen.
+- `SettingsView` chỉ sở hữu draft; `SettingsStore` sở hữu committed snapshot. Workspace và coordinator không đọc state từ `SettingsView`.
+- `OcrCoordinator` sở hữu task, cancellation và revision policy của OCR để job tiếp tục đúng khi người dùng chuyển màn hình.
+- Store/coordinator không giữ strong reference ngược tới view. Capability callback và async update dùng `WeakEntity` khi phù hợp.
+
 ## Async và lifecycle
 
 - OCR, parse file và persistence chạy trên background executor.
@@ -30,6 +42,19 @@ Chứng từ có thể chứa thông tin cá nhân, tài chính và mã số thu
 - Kết quả async phải kiểm tra entity còn sống và revision còn hợp lệ.
 - Giữ dữ liệu cũ khi refresh nếu behavior cho phép.
 - Trạng thái cần biểu diễn idle/loading/loaded/failed/cancelled.
+- Task của workflow application-scoped thuộc service/coordinator; task chỉ phục vụ presentation cục bộ mới thuộc view.
+- Subscription được giữ trong owner tương ứng, không `detach()` mặc định; subscription của view chỉ dùng để cập nhật presentation từ state owner.
+
+## ApplicationEventHub và event flow
+
+- `ApplicationEventHub` là boundary cho typed application/domain event, nằm trong `ApplicationRuntime` do `AppView` sở hữu; `ApplicationRuntime` là owned struct, không phải một service locator hoặc source of truth.
+- View phát command qua capability hẹp. Service/coordinator xử lý nghiệp vụ và publish event định danh tối thiểu vào hub.
+- Store/workflow là consumer chính của domain event để cập nhật projection, persistence hoặc notification. View subscribe vào store/state owner cần render, không tự lặp lại nghiệp vụ của consumer khác.
+- Event không thay command và không mang raw document, raw OCR result, credential, API key hoặc dữ liệu tài chính không cần thiết. Consumer đọc state mới từ store bằng ID.
+- Event có `event_id`, aggregate ID phù hợp và revision khi workflow có thể trả kết quả cũ. Consumer phải idempotent theo event identity/revision.
+- EventHub không replay event. Startup recovery phải đọc persistence; không dựa vào event cũ trong memory.
+- Với OCR, `OcrCoordinator` giao result cho `OcrResultStore` để revision-check trước, rồi phát job lifecycle event khi result được chấp nhận; `OcrJobStore`, `HistoryStore`, auto-save workflow và `NotificationCenter` cập nhật state/projection. `WorkspaceView` và `HistoryView` chỉ subscribe vào các store cần thiết.
+- Các sequence và publisher/consumer mapping chi tiết nằm trong [domain model và state](00-domain-model-and-state.md#6-applicationeventhub-và-event-contract).
 
 ## Accessibility và keyboard
 

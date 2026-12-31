@@ -11,9 +11,12 @@ Cho phép người dùng cấu hình appearance, hành vi lưu kết quả, noti
 ```text
 SettingsView
 ├── draft: SettingsDraft
-├── saved: SettingsSnapshot
+├── baseline: SettingsSnapshot
 ├── dirty: bool
 └── save_state: SaveState
+
+SettingsStore (application-scoped)
+└── committed: SettingsSnapshot
 ```
 
 ```text
@@ -24,7 +27,7 @@ SettingsDraft
 └── language: Language
 ```
 
-`draft` thay đổi ngay khi người dùng thao tác. `saved` chỉ thay đổi sau khi Save thành công. `dirty` có thể suy ra bằng so sánh hai snapshot hoặc lưu rõ ràng nếu cần.
+`SettingsView` chỉ sở hữu `draft` và `baseline` để phục vụ chỉnh sửa. `SettingsStore` là source of truth của `committed` snapshot sau Save thành công. `dirty` có thể suy ra bằng so sánh draft với baseline hoặc lưu rõ ràng nếu cần. Workspace và service không đọc state từ `SettingsView`.
 
 ## Appearance
 

@@ -4,17 +4,17 @@
 
 ## Nguyên tắc dữ liệu
 
-Mỗi giá trị OCR cần phân biệt:
+Giá trị OCR được giữ trực tiếp trong `value`. Kiểu value phụ thuộc vào model:
 
 ```text
-raw_value       // đúng dữ liệu engine đọc được
-normalized_value // giá trị đã chuẩn hóa để dùng nghiệp vụ
+ExtractedField.value: string
+TableCell.value: string | integer
 confidence
 bounding_box
 review_state
 ```
 
-Không ghi đè raw value bằng normalized value. Khi không chắc chắn, để rỗng hoặc đánh dấu `NeedsReview`.
+Quy tắc primitive này chỉ áp dụng cho OCR value, không áp dụng cho metadata như tọa độ, span hoặc confidence. Khi không chắc chắn, để rỗng hoặc đánh dấu `NeedsReview`; không tự tạo giá trị chuẩn hóa trong model hiện tại.
 
 ## Field editor
 
@@ -33,7 +33,7 @@ Field state đề xuất:
 Unedited | Edited | Verified | NeedsReview | Invalid
 ```
 
-Chỉnh sửa phải tạo draft trước khi lưu result chính thức nếu persistence cần versioning.
+Chỉnh sửa phải tạo draft trước khi lưu result chính thức nếu persistence cần versioning. `CanonicalOcrResult` thuộc `OcrResultStore`; `EditorState` chỉ giữ draft, undo/redo và baseline reference trong `WorkspaceView`. Editor không mutate latest result trực tiếp.
 
 ## Table editor
 
@@ -41,10 +41,13 @@ Chỉnh sửa phải tạo draft trước khi lưu result chính thức nếu pe
 - Thêm/xóa row.
 - Thêm/xóa column nếu schema cho phép.
 - Giữ thứ tự row ổn định.
-- Giữ raw và normalized value cho cell.
-- Hiển thị ô gộp hoặc ô thiếu một cách rõ ràng.
+- Giữ một `value: string | integer` cho mỗi cell.
+- Hiển thị ô gộp bằng `row_span` và `column_span`.
+- Một cell chỉ có một bounding box và thuộc một page.
+- Cell không được vượt qua page boundary.
+- `row_type` chỉ gồm `Header` và `Data`.
 
-Không lấy row index làm ID nếu bảng có thể sắp xếp hoặc chỉnh sửa.
+`row_index` và `column_index` là vị trí trong bảng, không phải stable business ID. Nếu sau này hỗ trợ reorder hoặc chỉnh sửa cấu trúc bảng phức tạp, cần bổ sung identity riêng.
 
 ## Validation nghiệp vụ
 
@@ -60,6 +63,21 @@ Các kiểm tra hóa đơn có thể gồm:
 - Phát hiện hóa đơn trùng.
 
 Validation trả warning/error có field reference; không tự sửa giá trị để làm validation pass.
+
+## Save và event flow
+
+```text
+WorkspaceView
+    → SaveResultDraft { base_result_id, document_id, draft }
+    → OcrResultStore kiểm tra base result/revision
+    → save thành công: tạo result version mới
+    → phát OcrResultSaved
+    → HistoryStore cập nhật projection
+    → editor nhận baseline mới và clear dirty
+    → save thất bại: phát OcrResultSaveFailed, giữ draft và result cũ
+```
+
+`WorkspaceView` đọc result từ `OcrResultStore` và subscribe vào thay đổi của store. Nó không truyền result qua `HistoryView` hoặc tự cập nhật `HistoryStore`.
 
 ## Undo/redo
 
@@ -85,7 +103,7 @@ Mỗi command chỉnh sửa cần reversible. Undo/redo không được làm m�
 
 ## Test
 
-- Raw và normalized value tồn tại độc lập.
+- Field giữ `value: string`; cell giữ `value: string | integer`.
 - Edit field cập nhật draft và dirty state.
 - Undo/redo khôi phục đúng dữ liệu.
 - Validation phát hiện tổng không khớp.
