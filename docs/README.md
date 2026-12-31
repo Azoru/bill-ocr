@@ -12,6 +12,7 @@ Tài liệu này mô tả hướng phát triển ứng dụng scan và OCR hóa 
 6. [OCR result và editor](05-ocr-result-and-editor.md)
 7. [Export và persistence](06-export-and-persistence.md)
 8. [Yêu cầu dùng chung](07-cross-cutting-requirements.md)
+9. [Test cases](08-test-cases.md)
 
 ## Tài liệu giao diện và theme hiện có
 
