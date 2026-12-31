@@ -3,7 +3,7 @@
 //! Các API công khai được re-export ở boundary của crate khi cần; test module kiểm tra contract quan sát được.
 use anyhow::{Context, Result};
 use gpui_kit::assets::Assets as ComponentAssets;
-use gpui_kit::component::ThemeConfig;
+use gpui_kit::component::ThemeSet;
 use gpui_kit::*;
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
@@ -42,17 +42,29 @@ impl AppAssets {
         Ok(())
     }
 
-    pub fn load_themes() -> Result<Vec<ThemeConfig>> {
-        AppFiles::iter()
-            .filter(|path| path.starts_with("themes/") && path.ends_with(".json"))
-            .map(|path| -> Result<ThemeConfig> {
-                tracing::info!("path {}", path);
-                let file = AppFiles::get(&path)
-                    .with_context(|| format!("theme asset not found: {path}"))?;
-                serde_json::from_slice::<ThemeConfig>(&file.data)
-                    .with_context(|| format!("failed to parse theme {path}"))
-            })
-            .collect()
+    pub fn load_themes() -> Result<ThemeSet> {
+        const THEME_PATH: &str = "themes/app.json";
+
+        let file = AppFiles::get(THEME_PATH)
+            .with_context(|| format!("theme asset not found: {THEME_PATH}"))?;
+        let theme_set = serde_json::from_slice::<ThemeSet>(&file.data)
+            .with_context(|| format!("failed to parse theme set {THEME_PATH}"))?;
+
+        for mode in ["light", "dark"] {
+            let count = theme_set
+                .themes
+                .iter()
+                .filter(|theme| theme.mode.name() == mode)
+                .count();
+            if count == 0 {
+                anyhow::bail!("theme set {THEME_PATH} is missing {mode} mode");
+            }
+            if count > 1 {
+                anyhow::bail!("theme set {THEME_PATH} contains multiple {mode} themes");
+            }
+        }
+
+        Ok(theme_set)
     }
 }
 
@@ -91,7 +103,7 @@ mod tests {
 
     use super::{AppAssets, AppFiles, ComponentAssets};
     use crate::{AppLogo, IconName, IconVariant};
-    use gpui_kit::component::ThemeConfig;
+    use gpui_kit::component::{ThemeMode, ThemeSet};
     use gpui_kit::{AssetSource, component::IconNamed};
     use std::borrow::Cow;
 
@@ -180,22 +192,27 @@ mod tests {
     }
 
     #[test]
-    fn every_theme_file_parses() {
-        let errors: Vec<String> = theme_paths()
-            .into_iter()
-            .filter_map(|path| {
-                let file = AppFiles::get(&path).expect("file phải tồn tại");
-                serde_json::from_slice::<ThemeConfig>(&file.data)
-                    .err()
-                    .map(|err| format!("{path}: {err}"))
-            })
-            .collect();
-
-        assert!(errors.is_empty(), "parse thất bại:\n{}", errors.join("\n"));
+    fn every_theme_file_parses_as_a_theme_set() {
+        let file = AppFiles::get("themes/app.json").expect("file phải tồn tại");
+        let theme_set = serde_json::from_slice::<ThemeSet>(&file.data).expect("JSON hợp lệ");
+        assert_eq!(theme_set.themes.len(), 2);
     }
 
     #[test]
-    fn load_themes_returns_one_theme_per_file() {
-        assert_eq!(AppAssets::load_themes().unwrap().len(), theme_paths().len());
+    fn load_themes_returns_both_required_modes() {
+        let theme_set = AppAssets::load_themes().unwrap();
+        assert!(
+            theme_set
+                .themes
+                .iter()
+                .any(|theme| theme.mode == ThemeMode::Light)
+        );
+        assert!(
+            theme_set
+                .themes
+                .iter()
+                .any(|theme| theme.mode == ThemeMode::Dark)
+        );
+        assert_eq!(theme_paths(), vec![Cow::Borrowed("themes/app.json")]);
     }
 }

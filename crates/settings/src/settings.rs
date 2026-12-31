@@ -1,15 +1,12 @@
-use crate::theme::ThemeSettings;
+use crate::theme;
 use gpui_kit::{App, Global, Result};
 
-pub struct AppSettings {
-    theme_settings: ThemeSettings,
-}
+pub struct AppSettings;
 
 impl AppSettings {
     pub fn new(cx: &mut App) -> Result<Self> {
-        Ok(Self {
-            theme_settings: ThemeSettings::new(cx)?,
-        })
+        theme::init(cx)?;
+        Ok(Self)
     }
 }
 

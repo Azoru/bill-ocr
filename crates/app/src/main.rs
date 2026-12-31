@@ -48,6 +48,9 @@ fn main() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..TitleBar::window_options()
         };
-        open_window(options, cx, |_, cx| cx.new(AppView::new)).detach_and_log_err(cx);
+        open_window(options, cx, |window, cx| {
+            cx.new(|cx| AppView::new(window, cx))
+        })
+        .detach_and_log_err(cx);
     });
 }

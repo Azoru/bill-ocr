@@ -1,104 +1,179 @@
-use core::fmt;
+use std::rc::Rc;
 
-use constants::layout;
-use gpui_kit::component::{
-    ActiveTheme, Placement, WindowExt,
-    button::{Button, ButtonVariants},
-    h_flex,
-    label::Label,
-    v_flex,
-};
-
-use gpui_kit::component::resizable::{
-    HandleEdge, ResizablePanel, ResizablePanelEvent, ResizablePanelGroup, ResizableState,
-    h_resizable, resizable_panel, resize_handle, v_resizable,
-};
-
-use tracing::info;
-
+use constants::design_system::app_layout;
+use gpui_kit::component::{ActiveTheme, ResizableState, h_resizable, resizable_panel, v_flex};
 use gpui_kit::*;
 
-use crate::{navigation_view::NavigationView, titlebar_view::TitleBarView};
+use crate::{
+    canvas_view::CanvasView, history_view::HistoryView, navigation_view::NavigationView,
+    output_view::OutputView, screen::AppScreen, settings_view::SettingsView,
+    titlebar_view::TitleBarView,
+};
 
 pub struct AppView {
-    state: Entity<ResizableState>,
-}
-// pub struct AppView;
-
-struct ResizablePanelEventDisplay<'a>(&'a ResizablePanelEvent);
-
-impl fmt::Display for ResizablePanelEventDisplay<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self.0 {
-            ResizablePanelEvent::Resized => "resized event",
-        };
-        f.write_str(s)
-    }
+    resize_state: Entity<ResizableState>,
+    sidebar_collapsed: bool,
+    last_expanded_sidebar_width: Pixels,
+    screen: AppScreen,
+    history_view: Entity<HistoryView>,
+    settings_view: Entity<SettingsView>,
+    _resize_subscription: Subscription,
+    _appearance_subscription: Subscription,
 }
 
 impl AppView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
-        let state = cx.new(|_| ResizableState::default());
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let resize_state = cx.new(|_| ResizableState::default());
+        let history_view = cx.new(|cx| HistoryView::new(window, cx));
+        let settings_view = cx.new(SettingsView::new);
+        let _ = settings::apply_window_appearance(window, cx);
+        let appearance_subscription = cx.observe_window_appearance(window, |_, window, cx| {
+            let _ = settings::apply_window_appearance(window, cx);
+        });
+        let resize_subscription = cx.observe(&resize_state, move |view, state, cx| {
+            let state_snapshot = state.read(cx);
+            if state_snapshot.container_size() <= px(0.) {
+                return;
+            }
+            let Some(sidebar_width) = state_snapshot.sizes().first().copied() else {
+                return;
+            };
+            let sidebar_width_f32 = sidebar_width.as_f32();
 
-        info!("Khởi tạo AppView");
+            if !view.sidebar_collapsed {
+                if sidebar_width_f32 < app_layout::APP_SIDEBAR_COLLAPSE_THRESHOLD.as_f32() {
+                    view.sidebar_collapsed = true;
+                    let state = state.clone();
+                    let _ = cx.with_window(cx.entity_id(), move |window, app| {
+                        state.update(app, |state, cx| {
+                            state.resize_panel(
+                                0,
+                                app_layout::APP_SIDEBAR_COLLAPSED_WIDTH,
+                                window,
+                                cx,
+                            );
+                        });
+                    });
+                    cx.notify();
+                } else {
+                    view.last_expanded_sidebar_width = sidebar_width.clamp(
+                        app_layout::APP_SIDEBAR_MIN_WIDTH,
+                        app_layout::APP_SIDEBAR_MAX_WIDTH,
+                    );
+                }
+            } else if sidebar_width_f32 >= app_layout::APP_SIDEBAR_COLLAPSE_THRESHOLD.as_f32() {
+                view.sidebar_collapsed = false;
+                view.last_expanded_sidebar_width = sidebar_width.clamp(
+                    app_layout::APP_SIDEBAR_MIN_WIDTH,
+                    app_layout::APP_SIDEBAR_MAX_WIDTH,
+                );
+                cx.notify();
+            }
+        });
+        Self {
+            resize_state,
+            sidebar_collapsed: false,
+            last_expanded_sidebar_width: app_layout::APP_SIDEBAR_WIDTH,
+            screen: AppScreen::Workspace,
+            history_view,
+            settings_view,
+            _resize_subscription: resize_subscription,
+            _appearance_subscription: appearance_subscription,
+        }
+    }
 
-        cx.subscribe(&state, |_, state, event: &ResizablePanelEvent, cx| {
-            info!("Nhận event: {}", ResizablePanelEventDisplay(event));
-            // info!("Kích thước các panel hiện tại là: {:?}", state.read(cx).sizes());
-            info!(
-                "Kích thước của tabs là: {:?}",
-                state.read(cx).sizes()[layout::AppPanel::Tabs.index()]
-            );
-        })
-        .detach(); // buộc phải gọi detach, không gọi thì phải giữ handle trong view, nếu không
-        // task subcribe sẽ huỷ ngay lập tức khi bị drop (hết code block)
+    fn set_screen(&mut self, screen: AppScreen, cx: &mut Context<Self>) {
+        self.screen = screen;
+        cx.notify();
+    }
 
-        Self { state }
+    fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = if self.sidebar_collapsed {
+            self.sidebar_collapsed = false;
+            self.last_expanded_sidebar_width
+        } else {
+            self.sidebar_collapsed = true;
+            app_layout::APP_SIDEBAR_COLLAPSED_WIDTH
+        };
+
+        self.resize_state.update(cx, |state, state_cx| {
+            state.resize_panel(0, target, window, state_cx);
+        });
+        cx.notify();
     }
 }
 
 impl Render for AppView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let app_view = cx.weak_entity();
+        let on_toggle_sidebar = Rc::new(move |_window: &mut Window, app: &mut App| {
+            let _ = app_view.update_in(app, |view, window, cx| {
+                view.toggle_sidebar(window, cx);
+            });
+        });
+        let app_view = cx.weak_entity();
+        let on_screen_change = Rc::new(move |screen: AppScreen, app: &mut App| {
+            let _ = app_view.update(app, |view, cx| view.set_screen(screen, cx));
+        });
+
+        let sidebar = resizable_panel()
+            .size(if self.sidebar_collapsed {
+                app_layout::APP_SIDEBAR_COLLAPSED_WIDTH
+            } else {
+                self.last_expanded_sidebar_width
+            })
+            .size_range(app_layout::APP_SIDEBAR_COLLAPSED_WIDTH..app_layout::APP_SIDEBAR_MAX_WIDTH)
+            .fixed()
+            .flex_none()
+            .child(NavigationView {
+                collapsed: self.sidebar_collapsed,
+                active_screen: self.screen,
+                on_toggle: on_toggle_sidebar,
+                on_screen_change,
+            });
+
+        let content = match self.screen {
+            AppScreen::Workspace => h_resizable("main-three-pane-workspace")
+                .with_state(&self.resize_state)
+                .child(sidebar)
+                .child(
+                    resizable_panel()
+                        .size_range(app_layout::APP_PANE_MIN_WIDTH..Pixels::MAX)
+                        .child(CanvasView),
+                )
+                .child(
+                    resizable_panel()
+                        .size_range(app_layout::APP_PANE_MIN_WIDTH..Pixels::MAX)
+                        .child(OutputView),
+                )
+                .into_any_element(),
+            AppScreen::History => h_resizable("main-history-screen")
+                .with_state(&self.resize_state)
+                .child(sidebar)
+                .child(
+                    resizable_panel()
+                        .size_range(app_layout::APP_PANE_MIN_WIDTH..Pixels::MAX)
+                        .child(self.history_view.clone()),
+                )
+                .into_any_element(),
+            AppScreen::Settings => h_resizable("main-settings-screen")
+                .with_state(&self.resize_state)
+                .child(sidebar)
+                .child(
+                    resizable_panel()
+                        .size_range(app_layout::APP_PANE_MIN_WIDTH..Pixels::MAX)
+                        .child(self.settings_view.clone()),
+                )
+                .into_any_element(),
+        };
+
+        v_flex()
+            .id("optiscan-workspace")
             .size_full()
-            .flex_col()
-            .justify_start()
-            .items_center()
-            .child(TitleBarView)
-            .child(
-                // h_flex()
-                //     // .bg(cx.theme().primary)
-                //     .size_full()
-                //     .child(
-                //         NavigationView
-                //     )
-                //     .child(
-                //         div()
-                //             .flex_1()
-                //             .child("Nội dung chính")
-                //     )
-                h_resizable("my-layout")
-                    .on_resize(|state, window, cx| {
-                        // Handle resize event
-                        // You can read the panel sizes from the state.
-                        let state = state.read(cx);
-                        let sizes = state.sizes();
-                    })
-                    .child(
-                        // Use resizable_panel() to create a sized panel.
-                        resizable_panel()
-                            .size(px(300.))
-                            .size_range(px(50.)..px(300.))
-                            .child(NavigationView),
-                    )
-                    .child(
-                        // Or you can just add AnyElement without a size.
-                        div().child("Center Panel").into_any_element(),
-                    )
-                    .child(
-                        // Or you can just add AnyElement without a size.
-                        div().child("Right Panel").into_any_element(),
-                    ),
-            )
+            .bg(cx.theme().background)
+            .child(TitleBarView {
+                screen: self.screen,
+            })
+            .child(content)
     }
 }

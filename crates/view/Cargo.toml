@@ -8,6 +8,7 @@ gpui-kit.workspace = true
 tracing.workspace = true
 constants.workspace = true
 app_assets.workspace = true
+settings.workspace = true
 
 [dev-dependencies]
-gpui-kit = { workspace = true, features = ["gpui-fast", "hot-reload", "test-support"] }
+gpui-kit = { workspace = true, features = ["hot-reload", "test-support"] }

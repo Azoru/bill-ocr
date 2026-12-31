@@ -356,7 +356,6 @@ dependencies = [
  "gpui-kit",
  "rust-embed",
  "serde_json",
- "tracing",
 ]
 
 [[package]]
@@ -8097,6 +8096,7 @@ dependencies = [
  "app_assets",
  "constants",
  "gpui-kit",
+ "settings",
  "tracing",
 ]
 

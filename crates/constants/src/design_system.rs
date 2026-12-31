@@ -17,12 +17,18 @@ pub mod app_layout {
     pub const APP_TITLE_BAR_HEIGHT: Pixels = px(40.);
     /// Default padding inside an application pane.
     pub const APP_PANE_PADDING: Pixels = px(16.);
-    /// Default sidebar width.
-    pub const APP_SIDEBAR_WIDTH: Pixels = px(240.);
-    /// Minimum sidebar width.
-    pub const APP_SIDEBAR_MIN_WIDTH: Pixels = px(192.);
-    /// Maximum sidebar width.
-    pub const APP_SIDEBAR_MAX_WIDTH: Pixels = px(320.);
+    /// Default expanded sidebar width.
+    pub const APP_SIDEBAR_WIDTH: Pixels = px(256.);
+    /// Minimum expanded sidebar width.
+    pub const APP_SIDEBAR_MIN_WIDTH: Pixels = px(100.);
+    /// Width below which the sidebar collapses.
+    pub const APP_SIDEBAR_COLLAPSE_THRESHOLD: Pixels = px(110.);
+    /// Collapsed sidebar rail width.
+    pub const APP_SIDEBAR_COLLAPSED_WIDTH: Pixels = px(56.);
+    /// Maximum expanded sidebar width.
+    pub const APP_SIDEBAR_MAX_WIDTH: Pixels = px(300.);
+    /// Minimum width of each content pane.
+    pub const APP_PANE_MIN_WIDTH: Pixels = px(490.);
     /// Minimum width reserved for the tabs pane.
     pub const APP_TABS_MIN_WIDTH: Pixels = px(32.);
     /// Maximum width reserved for the tabs pane.
@@ -694,6 +700,11 @@ impl<T: Styled> SpacingExt for T {}
 
 /// Canonical corner radius extension methods based on the 4px grid.
 pub trait AppRadiusExt: Styled + Sized {
+    /// Applies non-radius.
+    fn app_radius_0(self) -> Self {
+        self.rounded(px(0.))
+    }
+
     /// Applies a 4px radius.
     fn app_radius_xs(self) -> Self {
         self.rounded(px(4.0))
@@ -756,6 +767,8 @@ pub trait RadiusExt: Styled + Sized {
 
 impl<T: Styled> RadiusExt for T {}
 
+pub use crate::theme::{AppThemeColorRole, app_theme_color};
+
 /// Recommended imports for new application UI code.
 pub mod app_prelude {
     pub use super::app_icon;
@@ -769,4 +782,5 @@ pub mod app_prelude {
         AppControlSize, AppControlSizeExt, AppFontFamily, AppIconSizeExt, AppLogoSizeExt,
         AppRadiusExt, AppSpacingExt, AppTypographyExt,
     };
+    pub use super::{AppThemeColorRole, app_theme_color};
 }
