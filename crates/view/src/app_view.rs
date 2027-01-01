@@ -6,7 +6,10 @@ use gpui_kit::*;
 
 use crate::{
     canvas_view::CanvasView, history_view::HistoryView, navigation_view::NavigationView,
-    output_view::OutputView, screen::AppScreen, settings_view::SettingsView,
+    output_view::OutputView,
+    runtime::ApplicationRuntime,
+    screen::AppScreen,
+    settings_view::SettingsView,
     titlebar_view::TitleBarView,
 };
 
@@ -15,6 +18,7 @@ pub struct AppView {
     sidebar_collapsed: bool,
     last_expanded_sidebar_width: Pixels,
     screen: AppScreen,
+    _runtime: ApplicationRuntime,
     history_view: Entity<HistoryView>,
     settings_view: Entity<SettingsView>,
     _resize_subscription: Subscription,
@@ -24,8 +28,18 @@ pub struct AppView {
 impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let resize_state = cx.new(|_| ResizableState::default());
-        let history_view = cx.new(|cx| HistoryView::new(window, cx));
-        let settings_view = cx.new(SettingsView::new);
+        let runtime = match ApplicationRuntime::new(cx) {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                tracing::error!("OCR provider initialization failed; OCR is unavailable: {error}");
+                ApplicationRuntime::without_provider(cx)
+            }
+        };
+        let history_store = runtime.history_store.clone();
+        let document_store = runtime.document_store.clone();
+        let settings_store = runtime.settings_store.clone();
+        let history_view = cx.new(|cx| HistoryView::new(window, history_store, document_store, cx));
+        let settings_view = cx.new(|cx| SettingsView::new(settings_store, cx));
         let _ = settings::apply_window_appearance(window, cx);
         let appearance_subscription = cx.observe_window_appearance(window, |_, window, cx| {
             let _ = settings::apply_window_appearance(window, cx);
@@ -75,6 +89,7 @@ impl AppView {
             sidebar_collapsed: false,
             last_expanded_sidebar_width: app_layout::APP_SIDEBAR_WIDTH,
             screen: AppScreen::Workspace,
+            _runtime: runtime,
             history_view,
             settings_view,
             _resize_subscription: resize_subscription,

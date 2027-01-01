@@ -1,10 +1,11 @@
 use app_assets::AppAssets;
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode};
 use gpui_kit::{App, Global, Result, Window, WindowAppearance};
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
 /// Theme preference selected by the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemePreference {
     /// Always use the light theme.
     Light,

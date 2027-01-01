@@ -5,6 +5,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use models::{HistoryEntry, OcrJobStatus};
+
+use crate::runtime::{DocumentStore, HistoryStore};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HistoryFilter {
@@ -15,12 +18,19 @@ enum HistoryFilter {
 
 pub(crate) struct HistoryView {
     search: Entity<InputState>,
+    history_store: Entity<HistoryStore>,
+    document_store: Entity<DocumentStore>,
     filter: HistoryFilter,
     _search_subscription: Subscription,
 }
 
 impl HistoryView {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        window: &mut Window,
+        history_store: Entity<HistoryStore>,
+        document_store: Entity<DocumentStore>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search documents"));
         let search_subscription = cx.subscribe(&search, |view, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -30,6 +40,8 @@ impl HistoryView {
         });
         Self {
             search,
+            history_store,
+            document_store,
             filter: HistoryFilter::All,
             _search_subscription: search_subscription,
         }
@@ -39,14 +51,27 @@ impl HistoryView {
         self.filter = filter;
         cx.notify();
     }
+
+    fn clear_history(&mut self, cx: &mut Context<Self>) {
+        self.history_store.update(cx, |store, _| store.clear());
+        cx.notify();
+    }
 }
 
 impl Render for HistoryView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.weak_entity();
+        let clear_history_view = view.clone();
         let search = self.search.clone();
         let active_filter = self.filter;
         let search_value = self.search.read(cx).value();
+        let entries = self
+            .history_store
+            .read(cx)
+            .entries()
+            .cloned()
+            .collect::<Vec<_>>();
+        let documents = self.document_store.read(cx);
 
         v_flex()
             .id("history-screen")
@@ -83,7 +108,12 @@ impl Render for HistoryView {
                                     .app_control_sm()
                                     .app_radius_xs()
                                     .icon(Icon::new(IconName::Trash.outline()).app_icon_sm())
-                                    .label("Clear History"),
+                                    .label("Clear History")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = clear_history_view.update(cx, |view, cx| {
+                                            view.clear_history(cx);
+                                        });
+                                    }),
                             ),
                     )
                     .child(
@@ -124,7 +154,13 @@ impl Render for HistoryView {
                             )),
                     ),
             )
-            .child(history_table(search_value.as_str(), active_filter, cx))
+            .child(history_table(
+                &entries,
+                documents,
+                search_value.as_str(),
+                active_filter,
+                cx,
+            ))
     }
 }
 
@@ -147,39 +183,29 @@ fn history_filter_button(
         .child(label)
 }
 
-fn history_table(query: &str, filter: HistoryFilter, cx: &App) -> impl IntoElement {
-    let rows = [
-        (
-            "INV-2026-0842_northwind.jpg",
-            "Today, 10:42 AM",
-            "Invoice",
-            "99.2%",
-            true,
-        ),
-        (
-            "RCPT-1049_supplies.pdf",
-            "Yesterday, 4:18 PM",
-            "Receipt",
-            "97.8%",
-            true,
-        ),
-        (
-            "PO-7731_freight.png",
-            "Dec 28, 2026",
-            "Purchase Order",
-            "Queued",
-            false,
-        ),
-        (
-            "scan_blurry_09.png",
-            "Dec 27, 2026",
-            "Document",
-            "Low DPI",
-            false,
-        ),
-    ];
-    let visible = rows.into_iter().filter(|(name, _, _, status, completed)| {
-        history_row_matches(query, filter, name, status, *completed)
+fn history_table(
+    entries: &[HistoryEntry],
+    documents: &DocumentStore,
+    query: &str,
+    filter: HistoryFilter,
+    cx: &App,
+) -> impl IntoElement {
+    let visible = entries.iter().filter_map(|entry| {
+        let name = documents
+            .original_name(&entry.document_id)
+            .map(str::to_owned)
+            .unwrap_or_else(|| entry.document_id.to_string());
+        let completed = entry.status == OcrJobStatus::Completed;
+        let status = format!("{:?}", entry.status);
+        if !history_row_matches(query, filter, &name, &status, completed) {
+            return None;
+        }
+        let processed = entry
+            .processed_at
+            .map(|value| value.format("%Y-%m-%d %H:%M").to_string())
+            .unwrap_or_else(|| "Not processed".to_owned());
+        let kind = format!("{:?}", entry.document_type);
+        Some((name, processed, kind, status, completed))
     });
 
     v_flex()
@@ -206,21 +232,18 @@ fn history_table(query: &str, filter: HistoryFilter, cx: &App) -> impl IntoEleme
         .children(visible.map(|(name, processed, kind, status, completed)| {
             history_row(name, processed, kind, status, completed, cx)
         }))
-        .when(
-            query.is_empty() && filter != HistoryFilter::Failed,
-            |this| {
-                this.child(
-                    div()
-                        .id("history-empty-placeholder")
-                        .w_full()
-                        .py(px(24.))
-                        .text_center()
-                        .text_color(cx.theme().muted_foreground)
-                        .app_body_sm()
-                        .child("Showing all available documents"),
-                )
-            },
-        )
+        .when(entries.is_empty(), |this| {
+            this.child(
+                div()
+                    .id("history-empty-placeholder")
+                    .w_full()
+                    .py(px(24.))
+                    .text_center()
+                    .text_color(cx.theme().muted_foreground)
+                    .app_body_sm()
+                    .child("No processed documents"),
+            )
+        })
 }
 
 fn history_row_matches(
@@ -234,16 +257,16 @@ fn history_row_matches(
     let matches_filter = match filter {
         HistoryFilter::All => true,
         HistoryFilter::Completed => completed,
-        HistoryFilter::Failed => !completed && status == "Low DPI",
+        HistoryFilter::Failed => !completed && matches!(status, "Failed" | "Low DPI"),
     };
     matches_query && matches_filter
 }
 
 fn history_row(
-    name: &'static str,
-    processed: &'static str,
-    kind: &'static str,
-    status: &'static str,
+    name: String,
+    processed: String,
+    kind: String,
+    status: String,
     completed: bool,
     cx: &App,
 ) -> impl IntoElement {

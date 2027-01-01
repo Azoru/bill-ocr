@@ -7,4 +7,4 @@ edition.workspace = true
 anyhow.workspace = true
 gpui-kit.workspace = true
 rust-embed = { workspace = true, features = ["debug-embed", "include-exclude", "interpolate-folder-path"] }
-serde_json = "1.0.157"
+serde_json.workspace = true

@@ -68,6 +68,9 @@ Mô tả: desktop app scan và OCR hoá đơn, chứng từ, bảng biểu và c
 
 - Ngôn ngữ: Rust
 - UI: [GPUI Kit](https://gpui-kit.com/) (crate `gpui-kit`, xây trên GPUI)
+- Luôn sử dụng thư viện bên thứ ba ở phiên bản mới nhất tại thời điểm triển khai.
+- Chỉ sử dụng phiên bản cũ trong trường hợp bất khả kháng; phải nêu rõ lý do cụ thể, ảnh hưởng và chờ người dùng duyệt trước khi triển khai.
+- Khi nâng cấp dependency, phải kiểm tra compatibility bằng `cargo check`, `cargo clippy` và test liên quan.
 - Thêm dependency: `cargo add <crate>` (hỏi trước)
 - Không được sửa: `target/`, code sinh tự động, vendor, trọng số model, tài liệu mẫu gốc, ground truth
 

@@ -7,3 +7,6 @@ edition = "2024"
 gpui-kit.workspace = true
 app_assets.workspace = true
 anyhow.workspace = true
+keyring.workspace = true
+serde.workspace = true
+thiserror.workspace = true

@@ -25,8 +25,9 @@ impl RenderOnce for TitleBarView {
         let screen_label = match self.screen {
             AppScreen::Workspace => "Q4 Vendor Invoices",
             AppScreen::History => "History",
-            AppScreen::Settings => "Settings",
+            AppScreen::Settings => "Q4 Vendor Invoices",
         };
+        let settings_label = self.screen == AppScreen::Settings;
         let show_workspace_tools = self.screen == AppScreen::Workspace;
 
         TitleBar::new()
@@ -61,6 +62,13 @@ impl RenderOnce for TitleBarView {
                                     .app_title_sm()
                                     .text_color(cx.theme().foreground),
                             )
+                            .when(settings_label, |this| {
+                                this.child(
+                                    BreadcrumbItem::new("Settings")
+                                        .app_title_sm()
+                                        .text_color(cx.theme().muted_foreground),
+                                )
+                            })
                             .when(show_workspace_tools, |this| {
                                 this.child(
                                     BreadcrumbItem::new("INV-2026-0842_northwind.jpg")
