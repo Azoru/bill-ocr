@@ -48,6 +48,153 @@ Mapping nhanh:
 - Component thường là controlled component: owner giữ state, component phát callback, owner cập nhật state rồi gọi `cx.notify()`.
 - ID phải ổn định và duy nhất trong scope phù hợp.
 
+<a id="layout-contract"></a>
+
+### 1.3. Layout contract: flex, sizing và scroll
+
+Các ví dụ dưới đây được đối chiếu từ [Style](https://gpui-kit.com/docs/style/), [Coding Guides](https://gpui-kit.com/docs/coding-guides/) và [Design Guides](https://gpui-kit.com/docs/design-guides/). Đây là pattern layout; trước khi implement vẫn phải kiểm tra public API trong đúng version `gpui-kit` của workspace.
+
+#### Trục layout và alignment
+
+| Container | Main axis | Cross axis |
+|---|---|---|
+| `h_flex()` | Ngang | Dọc |
+| `v_flex()` | Dọc | Ngang |
+
+- `justify_*` phân bố hoặc căn chỉnh child trên **main axis** của cả `h_flex()` và `v_flex()`.
+- `items_*` căn chỉnh child trên **cross axis** của cả `h_flex()` và `v_flex()`.
+- `h_flex()` mặc định căn child ở giữa theo cross axis; dùng `items_stretch()` khi child cần stretch rõ ràng.
+- `v_flex()` mặc định stretch child theo chiều ngang; dùng `items_start()`/`items_center()`/`items_end()` khi column không nên stretch.
+- `gap_*` là khoảng cách giữa các child của parent; không dùng gap để thay padding của container hoặc spacing nội bộ của built-in component.
+- Chọn alignment theo layout contract trước khi thêm modifier lên child. Không dùng đồng thời nhiều modifier trái mục đích chỉ để sửa một lỗi visual.
+
+Ví dụ row căn giữa theo chiều dọc và phân tách hai phía:
+
+```rust
+h_flex()
+    .items_center()
+    .justify_between()
+    .gap_2()
+    .child(label)
+    .child(control)
+```
+
+Ví dụ root layout với rail cố định và vùng làm việc co giãn:
+
+```rust
+h_flex()
+    .items_stretch()
+    .size_full()
+    .child(
+        nav
+            .w_64()
+            .flex_shrink_0(),
+    )
+    .child(
+        content
+            .flex_1()
+            .min_w_0()
+            .min_h_0(),
+    )
+```
+
+#### Flex sizing
+
+| Modifier | Vai trò | Dùng cho |
+|---|---|---|
+| `flex_1()` | Grow và shrink để nhận phần không gian còn lại | Work area, content pane, text group |
+| `flex_grow_1()` | Cho phép child grow | Child cần mở rộng nhưng vẫn giữ sizing/shrink contract riêng |
+| `flex_shrink_0()` | Không cho child bị co | Sidebar, rail, icon group, action group |
+| `flex_none()` | Không grow và không shrink | Element có kích thước cố định |
+| `min_w_0()` | Cho phép child co theo chiều ngang | Text/content trong horizontal flex |
+| `min_h_0()` | Cho phép child co theo chiều dọc | Content/scroll region trong vertical flex |
+
+`flex_1()` là grow + shrink với zero basis; nó không thay thế `min_w_0()` hoặc `min_h_0()`. `flex_grow_1()` chỉ cho phép grow và không tự giải quyết intrinsic minimum hoặc nội dung quá dài. Khi child có nội dung dài hoặc nằm trong vùng scroll, cần đặt min reset ở từng flexible boundary trung gian để child thực sự được phép co.
+
+Các modifier trên đây mô tả layout contract của element, không phải lý do để mọi child đều trở thành flexible. Xác định sizing contract của parent và child trước khi chọn modifier.
+
+Không đặt `flex_1()` lên mọi child để lấp khoảng trống. Trước tiên xác định child nào là flexible work area; rail, icon, button group và control có geometry riêng thường phải giữ kích thước ổn định.
+
+#### Wrap và fixed geometry
+
+- Dùng `flex_nowrap()` cho toolbar, Settings row và control row cần giữ một hàng ổn định.
+- Chỉ dùng `flex_wrap()` khi thiết kế cho phép control xuống dòng.
+- Khi bật wrap, phải kiểm tra chiều cao row, label dài, error text, input và menu trigger; không giả định mọi built-in component có thể wrap mà không đổi geometry.
+- Không dùng wrap để che việc thiếu `min_w_0()`, bounded size hoặc hierarchy flexible child sai.
+
+Ví dụ layout có thể cho các item xuống dòng:
+
+```rust
+h_flex()
+    .flex_wrap()
+    .gap_2()
+    .children(items)
+```
+
+#### Built-in component trong flex layout
+
+Parent chịu trách nhiệm phân bố các control; built-in component giữ semantic, interaction và geometry mặc định của chính nó.
+
+- Áp `flex_1()`, `flex_grow_*()` hoặc `flex_shrink_*()` lên built-in control chỉ khi specification yêu cầu control đó co/giãn.
+- Không thêm flex modifier vào `Button`, `Input`, `Switch`, `Select` hoặc control tương tự chỉ để “lấp chỗ trống”. Thông thường text group hoặc field wrapper mới là flexible child.
+- `Switch`, `Checkbox`, icon và action group trong Settings row thường là non-shrinking child; `Input`/`Select` chỉ grow khi field được thiết kế để chiếm phần còn lại. Đây là convention layout của repository, không phải guarantee chung về flex sizing của từng component.
+- Các trang component không định nghĩa một contract chung rằng built-in control sẽ tự wrap, grow hoặc shrink theo parent. Nếu control phải co/giãn, phải kiểm tra cả label, focus ring, disabled/error state và geometry ở kích thước cửa sổ hẹp.
+
+Pattern Settings row an toàn:
+
+```rust
+h_flex()
+    .w_full()
+    .items_center()
+    .justify_between()
+    .gap_4()
+    .child(
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(label)
+            .child(description),
+    )
+    .child(
+        Switch::new("setting-toggle")
+            .checked(enabled),
+    )
+```
+
+#### Scroll và overflow
+
+- Mỗi vùng scroll chỉ có một owner.
+- Scroll owner phải có bounded width/height từ parent; `flex_1()` trong column thường đi cùng `min_h_0()`.
+- Child trung gian giữa parent và scroll owner có thể cũng cần `min_w_0()`/`min_h_0()` để không ngăn việc co.
+- Với raw scroll pane, direct child được đo theo scroll axis; nội dung dùng `size_full()` hoặc kích thước phần trăm trên trục cuộn có thể làm collapse scroll range. Dùng content-sized child hoặc abstraction `Scrollable` khi phù hợp.
+- `overflow_hidden()` chỉ cắt nội dung; nó không tạo scroll.
+- Ưu tiên `Scrollable`, `VirtualList`, `Table` hoặc component scroll chuyên dụng khi component đó đã cung cấp behavior cần thiết.
+- Không tạo nested scroll chỉ để sửa lỗi kích thước; xác định đúng vùng cần cuộn trước.
+
+Pattern vùng nội dung có kích thước bị giới hạn:
+
+```rust
+div()
+    .w_full()
+    .h(px(560.))
+    .max_h_full()
+    .child(
+        div()
+            .size_full()
+            .min_h_0()
+            .overflow_hidden()
+            .child(
+                TextView::markdown(content)
+                    .size_full()
+                    .px_4()
+                    .scrollable(true),
+            ),
+    )
+```
+
+`overflow_hidden()` trong pattern trên chỉ tạo boundary để child không tràn ra ngoài; khả năng scroll do `TextView`/scroll abstraction sở hữu. Không thay `.scrollable(true)` bằng `overflow_hidden()`.
+
 ---
 
 ## 2. Navigation và category
@@ -650,6 +797,8 @@ Navigation sidebar cũng có các mục bổ sung như `AlertDialog`, `Empty`, `
 
 **Accessibility:** Đặt accessible label ổn định; accessible value lấy từ title/prefix/placeholder chứ không suy ra từ custom visual text.
 
+**Sizing caveat:** Nếu dùng `.variable_item_height(true)` để item dài được wrap, menu cần width tuyệt đối bằng `px`/`rem` để component đo chiều cao; relative `menu_width` không phù hợp cho phép đo variable-height. Đây là sizing của menu, không phải lý do để áp `flex_1()` tùy tiện lên `Select` trong parent row.
+
 **Form/Settings:** Dùng cho model, language hoặc provider protocol khi danh sách dài hoặc có thể mở rộng.
 
 ## 4.5. Combobox
@@ -865,7 +1014,7 @@ Navigation sidebar cũng có các mục bổ sung như `AlertDialog`, `Empty`, `
 
 **State/interaction:** Bounce dọc tùy chọn; reduced motion được tôn trọng.
 
-**Lưu ý:** Mỗi vùng scroll có một owner; không tạo nested scroll ngoài chủ đích.
+**Lưu ý:** Mỗi vùng scroll có một owner; không tạo nested scroll ngoài chủ đích. Scroll owner cần bounded size; trong column layout, flexible child thường cần `.flex_1().min_h_0()`. `overflow_hidden()` chỉ cắt nội dung, không thay thế scroll. Xem [Layout contract](#layout-contract).
 
 ## 5.9. Sheet
 
@@ -897,6 +1046,8 @@ Navigation sidebar cũng có các mục bổ sung như `AlertDialog`, `Empty`, `
 
 **Accessibility:** Một Tab stop cho menu rows; stable item ID giúp giữ focus/submenu.
 
+**Layout:** Sidebar/rail cố định nên giữ `.flex_shrink_0()`; vùng nội dung kế bên dùng `.flex_1().min_w_0()`. Khi sidebar và content cùng nằm trong root, dùng `.items_stretch()` nếu cần hai vùng stretch theo cross axis. Xem [Layout contract](#layout-contract).
+
 ## 5.11. StatusBar
 
 **Mục đích:** Thanh trạng thái ngang cho thông tin hoặc action.
@@ -920,6 +1071,8 @@ Navigation sidebar cũng có các mục bổ sung như `AlertDialog`, `Empty`, `
 **Keyboard:** Roving focus; arrow theo orientation, Home/End; Tab vào/ra, không phải tab stop cho từng item trong toolbar.
 
 **Lưu ý:** Tooltip cung cấp name cho icon-only button; toolbar không thay thế command menu khi action cần discoverability cao.
+
+**Layout:** Toolbar thường nên dùng `flex_nowrap()` để giữ action cùng một hàng. Dùng `items_center()` cho control có cùng trục dọc; dùng `gap_*` ở toolbar/group thay vì thêm spacing rời rạc vào từng built-in control. Chỉ cho phép `flex_wrap()` khi thiết kế đã xác định behavior ở cửa sổ hẹp.
 
 ---
 
@@ -1047,20 +1200,51 @@ Primitive low-level để dựng chart: scale, shape, layout, axis, bar/line/are
 
 ## 6.12. Settings
 
-**Mục đích:** UI sắp xếp options thành page/group/item, có search và built-in/custom controls.
+**Mục đích:** UI sắp xếp options thành page/group/item, có search và các built-in controls có semantic rõ ràng.
+
+`Settings` là container cho navigation, grouping và search; nó không phải lý do để bỏ qua các component control chuẩn. Với mỗi setting, phải ưu tiên built-in field/control trước khi dùng custom renderer.
+
+**Cấu trúc ưu tiên:**
+
+```text
+Settings
+└── SettingPage
+    └── SettingGroup
+        └── SettingItem
+            └── SettingField
+                └── Built-in GPUI-Kit control
+```
 
 **Pattern/API:**
 
 - `Settings` → `SettingPage` → `SettingGroup` → `SettingItem`.
-- Controls qua `SettingField` hoặc custom renderer.
+- Dùng `SettingField` làm field wrapper ưu tiên cho label, description, validation và control placement.
+- Đặt built-in component phù hợp vào `SettingField`:
+  - `Input` cho text một dòng.
+  - `Textarea` cho text nhiều dòng.
+  - `NumberInput` cho số có range hoặc step.
+  - `Checkbox` cho option độc lập.
+  - `Switch` cho preference hoặc capability toggle.
+  - `RadioGroup` cho nhóm lựa chọn nhỏ.
+  - `Select` cho danh sách lựa chọn dài.
+  - `Combobox` cho lựa chọn cần search hoặc multiple selection.
+  - `DatePicker`/`TimeField` cho ngày và giờ.
 - Page hỗ trợ section/icon/reset/default-open.
 - `SettingsState` quản selected page/group, query, focus và reveal item.
 - Search theo title/description/keywords.
 - Callback đổi value do app cung cấp.
 
+**Quy tắc custom renderer:**
+
+1. Không dùng custom renderer chỉ vì muốn kiểm soát markup dễ hơn.
+2. Chỉ dùng custom renderer khi không có built-in component nào biểu đạt đúng semantic, interaction hoặc layout cần thiết.
+3. Custom renderer vẫn phải compose từ component GPUI-Kit có sẵn trước khi tạo markup riêng.
+4. Nếu bắt buộc dùng custom renderer, phải ghi rõ lý do và vẫn giữ label, focus, keyboard, disabled, validation và accessibility behavior.
+5. `custom renderer` là fallback cuối cùng, không phải lựa chọn ngang hàng với `SettingField` và built-in control.
+
 **State và persistence:** Component Settings không tự đồng nghĩa với storage, auto-save hoặc committed domain state. App phải sở hữu persistence, validation, draft/commit semantics và error handling.
 
-**Project convention:** Với settings hiện tại, `SettingsView` sở hữu `SettingsDraft` và baseline; `SettingsStore` sở hữu committed snapshot. Nếu dùng component `Settings`, cần giữ boundary này.
+**Project convention:** Với settings hiện tại, `SettingsView` sở hữu `SettingsDraft` và baseline; `SettingsStore` sở hữu committed snapshot. Nếu dùng component `Settings`, cần giữ boundary này. `SettingField` và built-in control chỉ biểu diễn UI; chúng không thay thế source of truth của `SettingsDraft` hoặc `SettingsStore`.
 
 ## 6.13. AlertDialog
 
@@ -1160,36 +1344,83 @@ Primitive low-level để dựng chart: scale, shape, layout, axis, bar/line/are
 
 ## 7.1. Form field mapping
 
-| Field cần biểu đạt | Component | Ghi chú |
-|---|---|---|
-| Text ngắn | `Input` | Giữ `InputState`; controlled value |
-| Text dài | `Textarea` | Có scroll nội bộ và auto-grow tùy cấu hình |
-| Số có range/step | `NumberInput` | Ưu tiên hơn stepper tự dựng bằng Button |
-| Boolean độc lập | `Checkbox` | Phù hợp staged form option |
-| Preference bật/tắt | `Switch` | Phù hợp settings-style toggle |
-| Ít lựa chọn loại trừ | `RadioGroup` | Hiển thị toàn bộ option |
-| Nhiều lựa chọn dài | `Select` | Menu có thể search tùy component |
-| Searchable selection | `Combobox` | Single hoặc multiple |
-| Ngày | `DatePicker` | Dùng timezone/range API rõ ràng |
-| Giờ | `TimeField` | Segmented input |
-| Submit/reset/cancel | `Button` | Không dùng clickable `div` |
-| Lỗi field | Validation state + error text | Lỗi gần control |
+Trong `Form`, dùng field wrapper (`Field`/`Form` API) cho label, description, required và validation; đặt semantic control có sẵn làm child. Không xem custom renderer là lựa chọn mặc định.
+
+| Field cần biểu đạt | Field wrapper | Control ưu tiên | Ghi chú |
+|---|---|---|---|
+| Text ngắn | `Field`/`Form` | `Input` | Giữ `InputState`; controlled value |
+| Text dài | `Field`/`Form` | `Textarea` | Có scroll nội bộ và auto-grow tùy cấu hình |
+| Số có range/step | `Field`/`Form` | `NumberInput` | Ưu tiên hơn stepper tự dựng bằng Button |
+| Boolean độc lập | `Field`/`Form` | `Checkbox` | Phù hợp staged form option |
+| Preference bật/tắt | `Field`/`Form` | `Switch` | Phù hợp settings-style toggle |
+| Ít lựa chọn loại trừ | `Field`/`Form` | `RadioGroup` | Hiển thị toàn bộ option |
+| Nhiều lựa chọn dài | `Field`/`Form` | `Select` | Menu có thể search tùy component |
+| Searchable selection | `Field`/`Form` | `Combobox` | Single hoặc multiple |
+| Ngày | `Field`/`Form` | `DatePicker` | Dùng timezone/range API rõ ràng |
+| Giờ | `Field`/`Form` | `TimeField` | Segmented input |
+| Submit/reset/cancel | Form footer | `Button` | Không dùng clickable `div` |
+| Lỗi field | `Field`/`Form` | Built-in validation + error text | Lỗi gần control |
+
+Nếu built-in control không đủ, custom renderer chỉ là fallback. Renderer đó vẫn phải nằm trong field wrapper và tái sử dụng component semantic có sẵn khi có thể.
 
 ## 7.2. Settings row mapping
+
+Settings row mặc định là một horizontal flex container với text group là flexible child và semantic control là peer có geometry riêng. Không làm cho toàn bộ row hoặc built-in control grow chỉ để phân bố khoảng trống.
+
+```rust
+h_flex()
+    .w_full()
+    .items_center()
+    .justify_between()
+    .gap_4()
+    .child(
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(label)
+            .child(description),
+    )
+    .child(control)
+```
+
+Nếu control là `Input` hoặc `Select` và specification yêu cầu nó chiếm phần còn lại, đặt sizing contract lên field/container phù hợp và kiểm tra trạng thái focus, validation, disabled cùng nội dung dài. Không mặc định áp `.flex_1()` lên mọi built-in control.
 
 Pattern:
 
 ```text
-Label + description                         Control
+SettingItem
+└── SettingField
+    ├── Label + description + validation
+    └── Built-in semantic control
 ```
 
-- Theme 3 option: `RadioGroup`.
-- Model/language/provider protocol dài: `Select` hoặc `Combobox` nếu cần search.
-- Auto-run OCR/enable provider: `Switch` khi là preference/capability.
-- Include bounding box coordinates: `Checkbox` nếu là staged export option.
-- DPI/confidence threshold: `NumberInput`.
-- Output tab/JSON formatting: `RadioGroup` nếu ít option.
-- Provider credential: dialog/input flow riêng, không đưa secret vào settings snapshot.
+`SettingField` là wrapper ưu tiên. Built-in control bên trong được chọn theo semantic:
+
+| Loại setting | Container/field | Control ưu tiên |
+|---|---|---|
+| Text field | `SettingItem` + `SettingField` | `Input` / `InputGroup` |
+| Text nhiều dòng | `SettingItem` + `SettingField` | `Textarea` |
+| Số có range/step | `SettingItem` + `SettingField` | `NumberInput` |
+| Boolean độc lập | `SettingItem` + `SettingField` | `Checkbox` |
+| Preference/capability toggle | `SettingItem` + `SettingField` | `Switch` |
+| Ít lựa chọn loại trừ | `SettingItem` + `SettingField` | `RadioGroup` |
+| Danh sách lựa chọn dài | `SettingItem` + `SettingField` | `Select` |
+| Lựa chọn cần search | `SettingItem` + `SettingField` | `Combobox` |
+| Ngày/giờ | `SettingItem` + `SettingField` | `DatePicker` / `TimeField` |
+| Không có control phù hợp | `SettingItem` + `SettingField` | Custom renderer có lý do cụ thể |
+
+Mapping cho Settings của ứng dụng:
+
+- Theme 3 option: `SettingField` + `RadioGroup`.
+- Model/language/provider protocol dài: `SettingField` + `Select`, hoặc `Combobox` nếu cần search.
+- Auto-run OCR/enable provider: `SettingField` + `Switch` khi là preference/capability.
+- Include bounding-box coordinates: `SettingField` + `Checkbox` nếu là staged export option.
+- DPI/confidence threshold: `SettingField` + `NumberInput`.
+- Output tab/JSON formatting: `SettingField` + `RadioGroup` nếu ít option.
+- Provider credential: `SettingField` + trạng thái credential và dialog/input flow riêng; không đưa secret vào settings snapshot.
+
+Không tạo Settings row thủ công bằng `div()` nếu `SettingField` đã đáp ứng label, description, validation và control placement. Nếu custom renderer cần thiết, renderer phải compose từ built-in semantic component trước khi tạo markup riêng.
 
 ## 7.3. Immediate và staged state
 
@@ -1260,8 +1491,16 @@ Dựa trên code hiện tại và workflow desktop OCR:
 
 ## Layout và behavior
 
-- [ ] Không tạo nested scroll ngoài chủ đích.
+- [ ] Đã xác định main axis và cross axis của từng flex container.
+- [ ] `justify_*` đang điều khiển main axis và `items_*` đang điều khiển cross axis.
 - [ ] Flexible child có `min_w_0()`/`min_h_0()` phù hợp.
+- [ ] Fixed rail, icon group hoặc action group có `flex_shrink_0()` khi cần giữ geometry.
+- [ ] Không áp `flex_1()`/`flex_grow_*()`/`flex_shrink_*()` lên built-in control nếu không có sizing contract rõ ràng.
+- [ ] `gap_*` đặt ở parent; không dùng offset rời rạc để sửa hierarchy layout.
+- [ ] `flex_wrap()` chỉ dùng khi control row được thiết kế cho việc xuống dòng; nếu không dùng `flex_nowrap()`.
+- [ ] Scroll owner có bounded size và mỗi vùng chỉ có một owner.
+- [ ] `overflow_hidden()` chỉ dùng để clip/boundary, không xem là cơ chế scroll.
+- [ ] Không tạo nested scroll ngoài chủ đích.
 - [ ] Overlay có focus/dismissal behavior phù hợp.
 - [ ] Các state rest/hover/focus/selected/disabled/loading/error được xử lý.
 - [ ] Collection lớn có virtualization.

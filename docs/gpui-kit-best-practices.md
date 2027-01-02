@@ -402,6 +402,10 @@ h_flex()
 
 `div()` trong pattern trên chỉ phục vụ layout và text. Control semantic vẫn phải là `Switch`.
 
+Trong row này, `v_flex()` chứa label/description là flexible child vì đó là vùng nhận không gian còn lại; `Switch` là semantic control có geometry riêng. Đây là convention layout của repository, không phải guarantee chung rằng mọi built-in component sẽ tự shrink hoặc grow đúng theo parent. Chỉ đặt flex modifier lên `Input`, `Select`, `Button`, `Switch` hoặc control khác khi specification yêu cầu control đó co/giãn và đã kiểm tra geometry, focus ring, disabled/error state ở kích thước hẹp.
+
+Chi tiết về main/cross axis, sizing modifier và built-in control nằm trong [Layout contract](gpui-kit-components-reference.md#layout-contract).
+
 ### 7.3. Immediate settings và staged settings
 
 Đây là ranh giới phải xác định trước khi implement.
@@ -499,10 +503,39 @@ Credential phải nằm ngoài settings snapshot/draft:
 
 ### 8.3. Flex và scroll
 
-- Dùng `min_w_0()` cho flexible child cần co theo chiều ngang.
-- Dùng `min_h_0()` cho flexible child cần co theo chiều dọc.
-- Mỗi vùng scroll chỉ có một owner.
-- Tránh nested scroll vô tình.
+Chi tiết API và code mẫu nằm trong [Layout contract](gpui-kit-components-reference.md#layout-contract). Các quy tắc rút gọn dưới đây là contract cần kiểm tra trước khi thêm flex modifier hoặc scroll behavior.
+
+#### Flex axis và alignment
+
+- `h_flex()` có main axis ngang và cross axis dọc; mặc định căn child ở giữa theo cross axis.
+- `v_flex()` có main axis dọc và cross axis ngang; mặc định stretch child theo chiều ngang.
+- `justify_*` phân bố child trên main axis; `items_*` căn child trên cross axis.
+- `gap_*` là spacing giữa child của parent; padding thuộc container/component phù hợp.
+- `items_stretch()` dùng khi row cần stretch child theo cross axis.
+
+#### Flex sizing
+
+- `flex_1()` là grow + shrink với zero basis; không thay thế `min_w_0()` hoặc `min_h_0()`.
+- `flex_grow_1()` chỉ cho phép grow và không tự giải quyết intrinsic minimum.
+- `flex_shrink_0()` giữ kích thước của rail, icon group hoặc action group khi không được phép co.
+- `flex_none()` tắt cả grow và shrink cho element có sizing cố định.
+- Dùng `min_w_0()` cho flexible child cần co theo chiều ngang và `min_h_0()` cho flexible child cần co theo chiều dọc. Đặt min reset ở từng flexible boundary trung gian khi cần.
+- Không dùng `flex_1()` cho mọi child để lấp khoảng trống. Xác định rõ work area nào là flexible trước.
+
+#### Built-in control và wrap
+
+- Parent chịu trách nhiệm phân bố control; built-in component giữ semantic và geometry mặc định của nó.
+- Không áp `flex_1()`, `flex_grow_*()` hoặc `flex_shrink_*()` lên `Button`, `Input`, `Switch`, `Select` hay control khác chỉ để lấp khoảng trống.
+- Quy tắc text group flexible và semantic control giữ geometry là convention của repository, không phải guarantee chung của component API.
+- Dùng `flex_nowrap()` cho toolbar, Settings row và control row cần giữ một hàng ổn định.
+- Chỉ dùng `flex_wrap()` khi thiết kế cho phép control xuống dòng; phải kiểm tra label dài, error text, input và menu trigger ở kích thước hẹp.
+
+#### Scroll và overflow
+
+- Scroll owner phải có bounded width/height từ parent; column flexible child thường cần `.flex_1().min_h_0()`.
+- Mỗi vùng scroll chỉ có một owner; tránh nested scroll vô tình.
+- Raw scroll pane đo direct child theo scroll axis. `size_full()` hoặc percentage sizing trên scroll axis có thể làm collapse scroll range; dùng content-sized child hoặc `Scrollable` phù hợp.
+- `overflow_hidden()` chỉ clip, không tạo scrolling.
 - Dùng `Scrollable`, `VirtualList`, `Table` hoặc `DockArea` đúng mục đích thay vì tự dựng behavior tương tự bằng nhiều `div`.
 - Collection lớn phải virtualize.
 - Selection của collection lớn lưu theo domain ID.
@@ -722,8 +755,14 @@ Không thêm accessibility attribute giả chỉ để làm test pass.
 
 - [ ] Màu lấy từ `cx.theme()`.
 - [ ] Không hard-code màu, radius, spacing hoặc geometry nếu đã có token/helper.
-- [ ] Layout có `min_w_0()`/`min_h_0()` ở flexible child phù hợp.
-- [ ] Scroll có owner duy nhất.
+- [ ] Đã xác định main axis/cross axis; `justify_*` và `items_*` được dùng đúng trục.
+- [ ] Flexible child có `min_w_0()`/`min_h_0()` ở đúng boundary.
+- [ ] Fixed rail hoặc action group có `flex_shrink_0()` khi cần giữ geometry.
+- [ ] Không áp flex modifier tùy tiện lên built-in control.
+- [ ] `gap_*` đặt ở parent; không dùng offset pixel để sửa hierarchy layout.
+- [ ] `flex_wrap()` chỉ dùng khi thiết kế cho phép xuống dòng; nếu không dùng `flex_nowrap()`.
+- [ ] Scroll có bounded size và owner duy nhất.
+- [ ] `overflow_hidden()` chỉ dùng để clip/boundary, không dùng thay scrolling.
 - [ ] Đã kiểm tra light/dark, resize, zoom và content dài.
 - [ ] Có rest, hover, focus, selected, disabled, loading và error state phù hợp.
 
@@ -761,6 +800,9 @@ Tránh các pattern sau:
 - Dùng random/index-based ID cho item có domain identity.
 - Hard-code màu hoặc spacing trong view application.
 - Lồng nhiều scroll container không chủ đích.
+- Dùng `overflow_hidden()` như thể nó tạo scrolling.
+- Dùng `flex_1()`/`flex_grow_*()`/`flex_shrink_*()` tùy tiện lên built-in control để lấp khoảng trống.
+- Dùng `flex_wrap()` để che lỗi sizing hoặc thiếu bounded size.
 - Lồng card trong card chỉ để tạo hierarchy.
 - Dùng hover làm lối duy nhất tới action quan trọng.
 - Dùng primary variant cho mọi button.
